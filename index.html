@@ -1,0 +1,4956 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Batalla de Cuaderno Online</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Patrick+Hand&display=swap"
+    rel="stylesheet" />
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --paper-bg: #fdfbf5;
+      --paper-card: #fffef9;
+      --paper-sticky: #fef9c3;
+      --grid-line: rgba(59, 130, 246, 0.15);
+      --margin-line: rgba(220, 38, 38, 0.42);
+      --ink-host: #1d4ed8;
+      --ink-host-soft: rgba(29, 78, 216, 0.11);
+      --ink-guest: #dc2626;
+      --ink-guest-soft: rgba(220, 38, 38, 0.11);
+      --ink-pencil: #374151;
+      --ink-muted: #6b7280;
+      --ink-dark: #1f2937;
+      --ink-amber: #b45309;
+      --ink-green: #15803d;
+      --sketch-radius: 16px 7px 14px 9px / 9px 14px 7px 16px;
+      --font-hand: 'Patrick Hand', 'Comic Sans MS', cursive, sans-serif;
+      --font-ui: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #dfd9cc;
+      color: var(--ink-dark);
+      font-family: var(--font-ui);
+      touch-action: manipulation;
+    }
+
+    input {
+      user-select: text;
+      -webkit-user-select: text;
+      font-family: inherit;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: inherit;
+      touch-action: manipulation;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .notebook-shell {
+      width: 100%;
+      height: 100dvh;
+      max-width: 520px;
+      margin: 0 auto;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--paper-bg);
+      background-image:
+        linear-gradient(to right, transparent 33px, var(--margin-line) 33px, var(--margin-line) 35px, transparent 35px),
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 100% 100%, 20px 20px, 20px 20px;
+      box-shadow: 0 12px 36px rgba(31, 41, 55, 0.24);
+      overflow: hidden;
+    }
+
+    .binder-holes {
+      position: absolute;
+      left: 7px;
+      top: 0;
+      bottom: 0;
+      width: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-evenly;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .binder-hole {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #dfd9cc;
+      box-shadow: inset 1px 2px 3px rgba(0, 0, 0, 0.26);
+      border: 1px solid rgba(107, 114, 128, 0.3);
+    }
+
+    .view {
+      display: none;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      z-index: 10;
+    }
+
+    .view.active {
+      display: flex;
+    }
+
+    .scroll-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 24px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .header-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 8px;
+      border-bottom: 2px dashed rgba(55, 65, 81, 0.28);
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .app-title {
+      font-family: var(--font-hand);
+      font-size: 1.8rem;
+      line-height: 1;
+      color: var(--ink-dark);
+      transform: rotate(-1deg);
+    }
+
+    .app-subtitle {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--sketch-radius);
+      border: 2px solid var(--ink-pencil);
+      background: var(--paper-card);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-pencil);
+      box-shadow: 2px 2px 0 rgba(55, 65, 81, 0.18);
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.93);
+    }
+
+    .unread-dot {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 3px;
+      border-radius: 999px;
+      background: var(--ink-guest);
+      color: #fff;
+      font-size: 0.62rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid var(--paper-card);
+    }
+
+    .paper-card {
+      background: var(--paper-card);
+      border: 2px solid var(--ink-pencil);
+      border-radius: var(--sketch-radius);
+      padding: 11px 12px;
+      box-shadow: 3px 3px 0 rgba(55, 65, 81, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .paper-card.sticky {
+      background: var(--paper-sticky);
+    }
+
+    .card-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-family: var(--font-hand);
+      font-size: 1.25rem;
+      color: var(--ink-dark);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      border: 1.6px solid currentColor;
+    }
+
+    .status-badge.idle {
+      color: var(--ink-muted);
+      background: #f3f4f6;
+    }
+
+    .status-badge.connecting {
+      color: var(--ink-amber);
+      background: #fef3c7;
+    }
+
+    .status-badge.waiting {
+      color: var(--ink-host);
+      background: var(--ink-host-soft);
+    }
+
+    .status-badge.connected {
+      color: var(--ink-green);
+      background: #dcfce7;
+    }
+
+    .status-badge.disconnected {
+      color: var(--ink-guest);
+      background: var(--ink-guest-soft);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 2px solid rgba(55, 65, 81, 0.45);
+      background: var(--paper-bg);
+      color: var(--ink-dark);
+      font-size: 16px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    .text-input:focus {
+      border-color: var(--ink-host);
+    }
+
+    .code-input {
+      text-transform: uppercase;
+      letter-spacing: 0.22em;
+      text-align: center;
+      font-family: var(--font-hand);
+      font-size: 1.4rem;
+    }
+
+    .room-code-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 2px dashed var(--ink-host);
+      background: var(--ink-host-soft);
+    }
+
+    .room-code-text {
+      font-family: var(--font-hand);
+      font-size: 2rem;
+      letter-spacing: 0.2em;
+      color: var(--ink-host);
+      line-height: 1;
+    }
+
+    .join-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .error-banner {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1.8px solid var(--ink-guest);
+      background: #fee2e2;
+      color: #991b1b;
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+
+    .sketch-btn {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: var(--sketch-radius);
+      border: 2.2px solid var(--ink-dark);
+      background: var(--ink-dark);
+      color: #fdfbf5;
+      font-family: var(--font-hand);
+      font-size: 1.22rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: 3px 3px 0 rgba(31, 41, 55, 0.24);
+      transition: transform 0.1s, opacity 0.15s;
+    }
+
+    .sketch-btn:active:not(:disabled) {
+      transform: translate(1px, 1px);
+      box-shadow: 1px 1px 0 rgba(31, 41, 55, 0.24);
+    }
+
+    .sketch-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .sketch-btn.host {
+      background: var(--ink-host);
+      border-color: #1e3a8a;
+    }
+
+    .sketch-btn.guest {
+      background: var(--ink-guest);
+      border-color: #991b1b;
+    }
+
+    .sketch-btn.secondary {
+      background: var(--paper-card);
+      color: var(--ink-dark);
+      border-color: var(--ink-pencil);
+    }
+
+    .sketch-btn.compact {
+      padding: 7px 11px;
+      font-size: 1.02rem;
+    }
+
+    .sketch-btn.auto-width {
+      width: auto;
+    }
+
+    .players-strip {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .player-chip {
+      padding: 7px 9px;
+      border-radius: 10px;
+      border: 2px dashed currentColor;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .player-chip.host {
+      color: var(--ink-host);
+      background: var(--ink-host-soft);
+    }
+
+    .player-chip.guest {
+      color: var(--ink-guest);
+      background: var(--ink-guest-soft);
+    }
+
+    .player-chip-name {
+      font-family: var(--font-hand);
+      font-size: 1.15rem;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .player-chip-role {
+      font-size: 0.7rem;
+      font-weight: 800;
+      opacity: 0.85;
+    }
+
+    .choice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .choice-btn {
+      padding: 7px 6px;
+      border-radius: var(--sketch-radius);
+      border: 2px solid rgba(55, 65, 81, 0.45);
+      background: var(--paper-bg);
+      color: var(--ink-pencil);
+      font-size: 0.84rem;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+    }
+
+    .choice-btn small {
+      font-size: 0.7rem;
+      opacity: 0.78;
+    }
+
+    .choice-btn.active {
+      border-color: var(--ink-host);
+      background: var(--ink-host-soft);
+      color: var(--ink-host);
+    }
+
+    .choice-btn:disabled {
+      opacity: 0.65;
+      cursor: default;
+    }
+
+    .rules-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .rule-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 8px;
+      border-radius: 10px;
+      background: rgba(255, 254, 249, 0.85);
+      border: 1.5px solid rgba(55, 65, 81, 0.2);
+    }
+
+    .rule-info {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .rule-name {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--ink-dark);
+    }
+
+    .rule-desc {
+      font-size: 0.71rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      line-height: 1.2;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-track {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #e5e7eb;
+      border: 2px solid var(--ink-pencil);
+      transition: background 0.18s;
+    }
+
+    .toggle-track::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--paper-card);
+      border: 2px solid var(--ink-pencil);
+      transition: transform 0.18s;
+    }
+
+    .toggle-switch input:checked+.toggle-track {
+      background: var(--ink-host);
+      border-color: #1e3a8a;
+    }
+
+    .toggle-switch input:checked+.toggle-track::after {
+      transform: translateX(20px);
+      border-color: #1e3a8a;
+    }
+
+    .toggle-switch input:disabled+.toggle-track {
+      opacity: 0.65;
+    }
+
+    .game-topbar {
+      padding: 8px 10px 7px 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+      border-bottom: 2px dashed rgba(55, 65, 81, 0.24);
+      flex-shrink: 0;
+    }
+
+    .turn-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: var(--sketch-radius);
+      border: 2px solid currentColor;
+      font-family: var(--font-hand);
+      font-size: 1rem;
+      font-weight: 700;
+      max-width: 38%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .turn-badge.host {
+      color: var(--ink-host);
+      background: var(--ink-host-soft);
+    }
+
+    .turn-badge.guest {
+      color: var(--ink-guest);
+      background: var(--ink-guest-soft);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .counter-pill {
+      padding: 3px 7px;
+      border-radius: 10px;
+      border: 1.8px solid var(--ink-pencil);
+      background: var(--paper-card);
+      font-size: 0.72rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 6px;
+      border-radius: 999px;
+      font-size: 0.66rem;
+      font-weight: 800;
+      border: 1.5px solid currentColor;
+      white-space: nowrap;
+    }
+
+    .conn-pill.online {
+      color: var(--ink-green);
+      background: #dcfce7;
+    }
+
+    .conn-pill.offline {
+      color: var(--ink-amber);
+      background: #fef3c7;
+    }
+
+    .exit-mini-btn {
+      padding: 4px 7px;
+      border-radius: 10px;
+      border: 1.8px solid var(--ink-guest);
+      background: var(--ink-guest-soft);
+      color: var(--ink-guest);
+      font-size: 0.7rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .exit-mini-btn:active {
+      transform: scale(0.95);
+    }
+
+    .reconnect-banner {
+      margin: 4px 12px 0 42px;
+      padding: 5px 10px;
+      border-radius: 9px;
+      border: 1.6px dashed var(--ink-amber);
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 0.73rem;
+      font-weight: 800;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+
+    .score-strip {
+      padding: 4px 12px 4px 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(254, 249, 195, 0.55);
+      border-bottom: 1.5px dashed rgba(55, 65, 81, 0.2);
+      flex-shrink: 0;
+      font-size: 0.76rem;
+      font-weight: 800;
+    }
+
+    .score-matchup {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .score-side {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      max-width: 115px;
+    }
+
+    .score-side-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .score-side.host {
+      color: var(--ink-host);
+    }
+
+    .score-side.guest {
+      color: var(--ink-guest);
+    }
+
+    .score-num {
+      padding: 1px 6px;
+      border-radius: 7px;
+      border: 1.5px solid currentColor;
+      background: var(--paper-card);
+      font-family: var(--font-hand);
+      font-size: 0.98rem;
+      line-height: 1.1;
+    }
+
+    .round-pill {
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1.5px solid var(--ink-pencil);
+      background: var(--paper-card);
+      color: var(--ink-pencil);
+      font-size: 0.68rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .victory-score-box {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 2px dashed rgba(55, 65, 81, 0.35);
+      background: var(--paper-bg);
+    }
+
+    .victory-score-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .victory-score-col.host {
+      color: var(--ink-host);
+    }
+
+    .victory-score-col.guest {
+      color: var(--ink-guest);
+    }
+
+    .victory-score-name {
+      font-size: 0.74rem;
+      font-weight: 800;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .victory-score-val {
+      font-family: var(--font-hand);
+      font-size: 1.7rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .victory-score-sep {
+      font-family: var(--font-hand);
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .tab-switcher {
+      padding: 6px 12px 2px 42px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      padding: 6px 8px;
+      border-radius: 10px;
+      border: 2px solid rgba(55, 65, 81, 0.35);
+      background: var(--paper-card);
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .tab-btn.active {
+      border-color: var(--ink-dark);
+      background: var(--paper-sticky);
+      color: var(--ink-dark);
+      box-shadow: 2px 2px 0 rgba(31, 41, 55, 0.16);
+    }
+
+    .status-strip {
+      padding: 4px 12px 2px 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--ink-pencil);
+      flex-shrink: 0;
+    }
+
+    .canvas-stage {
+      flex: 1;
+      min-height: 0;
+      padding: 4px 10px 4px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      perspective: 950px;
+    }
+
+    .canvas-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 410px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-style: preserve-3d;
+    }
+
+    .canvas-frame.shake {
+      animation: pageShake 0.34s ease;
+    }
+
+    @keyframes pageShake {
+
+      0%,
+      100% {
+        transform: translate(0, 0);
+      }
+
+      25% {
+        transform: translate(-5px, 3px) rotate(-0.5deg);
+      }
+
+      50% {
+        transform: translate(5px, -3px) rotate(0.5deg);
+      }
+
+      75% {
+        transform: translate(-3px, -2px);
+      }
+    }
+
+    #gameCanvas {
+      display: block;
+      border: 2px solid rgba(55, 65, 81, 0.45);
+      border-radius: 6px;
+      box-shadow: 3px 4px 0 rgba(55, 65, 81, 0.14);
+      background: var(--paper-bg);
+      touch-action: none;
+    }
+
+    .fold-flap {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transform-origin: center top;
+      border-radius: 6px;
+      background: linear-gradient(180deg, rgba(245, 240, 225, 0.96), rgba(226, 219, 202, 0.98));
+      border: 2px solid rgba(55, 65, 81, 0.4);
+      box-shadow: 0 14px 28px rgba(31, 41, 55, 0.28);
+      opacity: 0;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-hand);
+      font-size: 1.4rem;
+      color: var(--ink-pencil);
+    }
+
+    .fold-flap.folding {
+      animation: paperFoldAnim 0.68s cubic-bezier(0.45, 0.05, 0.55, 0.95) forwards;
+    }
+
+    @keyframes paperFoldAnim {
+      0% {
+        opacity: 0;
+        transform: rotateX(0deg);
+      }
+
+      15% {
+        opacity: 0.95;
+        transform: rotateX(18deg);
+      }
+
+      50% {
+        opacity: 1;
+        transform: rotateX(88deg);
+      }
+
+      85% {
+        opacity: 0.92;
+        transform: rotateX(12deg);
+      }
+
+      100% {
+        opacity: 0;
+        transform: rotateX(0deg);
+      }
+    }
+
+    .toast-banner {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%) rotate(-1deg);
+      padding: 6px 14px;
+      border-radius: var(--sketch-radius);
+      border: 2.2px solid var(--ink-dark);
+      background: var(--paper-sticky);
+      color: var(--ink-dark);
+      font-family: var(--font-hand);
+      font-size: 1.08rem;
+      font-weight: 700;
+      box-shadow: 3px 3px 0 rgba(31, 41, 55, 0.22);
+      white-space: nowrap;
+      max-width: 92%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    .toast-banner.hit {
+      background: #fee2e2;
+      border-color: var(--ink-guest);
+      color: #991b1b;
+    }
+
+    .toast-banner.hot {
+      background: #ffedd5;
+      border-color: var(--ink-amber);
+      color: #9a3412;
+    }
+
+    .toast-banner.streak {
+      background: #dcfce7;
+      border-color: var(--ink-green);
+      color: #14532d;
+    }
+
+    .chat-bubble-toast {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 92%;
+      padding: 7px 13px;
+      border-radius: 14px 14px 14px 4px;
+      border: 2px solid var(--ink-dark);
+      background: var(--paper-card);
+      color: var(--ink-dark);
+      box-shadow: 3px 3px 0 rgba(31, 41, 55, 0.22);
+      font-size: 0.84rem;
+      font-weight: 800;
+      z-index: 32;
+      pointer-events: none;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+
+    .chat-bubble-toast.host {
+      border-color: var(--ink-host);
+    }
+
+    .chat-bubble-toast.guest {
+      border-color: var(--ink-guest);
+    }
+
+    .chat-bubble-sender {
+      font-family: var(--font-hand);
+      font-size: 0.98rem;
+      flex-shrink: 0;
+    }
+
+    .chat-bubble-toast.host .chat-bubble-sender {
+      color: var(--ink-host);
+    }
+
+    .chat-bubble-toast.guest .chat-bubble-sender {
+      color: var(--ink-guest);
+    }
+
+    .chat-drawer {
+      position: absolute;
+      left: 40px;
+      right: 10px;
+      bottom: 10px;
+      max-height: 62%;
+      background: var(--paper-card);
+      border: 2.4px solid var(--ink-dark);
+      border-radius: var(--sketch-radius);
+      box-shadow: 5px 5px 0 rgba(31, 41, 55, 0.28);
+      z-index: 45;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .chat-drawer-header {
+      padding: 7px 10px;
+      background: var(--paper-sticky);
+      border-bottom: 2px dashed rgba(55, 65, 81, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .chat-drawer-title {
+      font-family: var(--font-hand);
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--ink-dark);
+    }
+
+    .chat-messages-list {
+      flex: 1;
+      min-height: 76px;
+      max-height: 150px;
+      overflow-y: auto;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--paper-bg);
+    }
+
+    .chat-empty {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      text-align: center;
+      margin: auto 0;
+    }
+
+    .chat-msg-item {
+      max-width: 86%;
+      padding: 5px 9px;
+      border-radius: 11px;
+      border: 1.6px solid rgba(55, 65, 81, 0.3);
+      background: var(--paper-card);
+      font-size: 0.8rem;
+      font-weight: 700;
+      line-height: 1.25;
+      align-self: flex-start;
+      word-break: break-word;
+    }
+
+    .chat-msg-item.mine {
+      align-self: flex-end;
+      background: var(--paper-sticky);
+    }
+
+    .chat-msg-item.host {
+      border-color: rgba(29, 78, 216, 0.55);
+    }
+
+    .chat-msg-item.guest {
+      border-color: rgba(220, 38, 38, 0.55);
+    }
+
+    .chat-msg-author {
+      font-size: 0.67rem;
+      font-weight: 800;
+      margin-bottom: 1px;
+      opacity: 0.85;
+    }
+
+    .chat-msg-item.host .chat-msg-author {
+      color: var(--ink-host);
+    }
+
+    .chat-msg-item.guest .chat-msg-author {
+      color: var(--ink-guest);
+    }
+
+    .quick-chips-bar {
+      padding: 6px 8px;
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      border-top: 1.5px dashed rgba(55, 65, 81, 0.22);
+      background: var(--paper-card);
+      scrollbar-width: none;
+    }
+
+    .quick-chips-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .quick-chip-btn {
+      flex: 0 0 auto;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1.6px solid var(--ink-pencil);
+      background: var(--paper-bg);
+      color: var(--ink-dark);
+      font-size: 0.74rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .quick-chip-btn:active {
+      transform: scale(0.95);
+      background: var(--paper-sticky);
+    }
+
+    .chat-input-row {
+      padding: 6px 8px 8px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+      align-items: center;
+      border-top: 1.5px dashed rgba(55, 65, 81, 0.22);
+      background: var(--paper-card);
+    }
+
+    .chat-text-input {
+      width: 100%;
+      padding: 6px 9px;
+      border-radius: 9px;
+      border: 1.8px solid rgba(55, 65, 81, 0.45);
+      background: var(--paper-bg);
+      color: var(--ink-dark);
+      font-size: 16px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    .chat-text-input:focus {
+      border-color: var(--ink-host);
+    }
+
+    .dare-setup-panel {
+      padding: 6px 12px 2px 42px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 112px;
+      overflow-y: auto;
+      flex-shrink: 0;
+      border-top: 1.5px dashed rgba(55, 65, 81, 0.2);
+    }
+
+    .dare-setup-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--ink-amber);
+    }
+
+    .dare-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dare-input-label {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--ink-pencil);
+      width: 62px;
+      flex-shrink: 0;
+    }
+
+    .dare-input {
+      flex: 1;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1.5px solid rgba(55, 65, 81, 0.4);
+      background: var(--paper-card);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink-dark);
+      outline: none;
+    }
+
+    .weapon-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 2px 0;
+      scrollbar-width: none;
+    }
+
+    .weapon-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .weapon-btn {
+      flex: 0 0 auto;
+      min-width: 72px;
+      padding: 5px 8px;
+      border-radius: 10px;
+      border: 1.8px solid rgba(55, 65, 81, 0.4);
+      background: var(--paper-card);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--ink-pencil);
+    }
+
+    .weapon-btn.active-host {
+      border-color: var(--ink-host);
+      background: var(--ink-host-soft);
+      color: var(--ink-host);
+    }
+
+    .weapon-btn.active-guest {
+      border-color: var(--ink-guest);
+      background: var(--ink-guest-soft);
+      color: var(--ink-guest);
+    }
+
+    .weapon-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .weapon-uses {
+      font-size: 0.64rem;
+      opacity: 0.85;
+    }
+
+    .bottom-controls {
+      padding: 7px 12px 12px 42px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      border-top: 2px dashed rgba(55, 65, 81, 0.22);
+      flex-shrink: 0;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .preset-btn {
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1.6px solid var(--ink-pencil);
+      background: var(--paper-card);
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: var(--ink-pencil);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      background: rgba(253, 251, 245, 0.96);
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 350px;
+      background: var(--paper-card);
+      border: 2.5px solid var(--ink-dark);
+      border-radius: var(--sketch-radius);
+      padding: 18px 16px;
+      box-shadow: 5px 5px 0 rgba(31, 41, 55, 0.22);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .overlay-title {
+      font-family: var(--font-hand);
+      font-size: 1.7rem;
+      line-height: 1.1;
+    }
+
+    .overlay-title.host {
+      color: var(--ink-host);
+    }
+
+    .overlay-title.guest {
+      color: var(--ink-guest);
+    }
+
+    .overlay-text {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--ink-pencil);
+      line-height: 1.35;
+    }
+
+    .stats-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .stat-box {
+      background: var(--paper-bg);
+      border: 1.8px solid rgba(55, 65, 81, 0.35);
+      border-radius: 10px;
+      padding: 7px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .stat-val {
+      font-family: var(--font-hand);
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+
+    .stat-lbl {
+      font-size: 0.7rem;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .dare-unlock-box {
+      width: 100%;
+      background: var(--paper-sticky);
+      border: 2px dashed var(--ink-amber);
+      border-radius: 12px;
+      padding: 9px 11px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .dare-unlock-title {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--ink-amber);
+      text-transform: uppercase;
+    }
+
+    .dare-unlock-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      max-height: 105px;
+      overflow-y: auto;
+    }
+
+    .review-modal {
+      position: absolute;
+      inset: 0;
+      background: var(--paper-bg);
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 12px 12px 40px;
+      gap: 8px;
+    }
+
+    .review-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .review-canvases {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 10px;
+    }
+
+    .review-sheet-block {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .review-sheet-label {
+      font-family: var(--font-hand);
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .review-sheet-label.host {
+      color: var(--ink-host);
+    }
+
+    .review-sheet-label.guest {
+      color: var(--ink-guest);
+    }
+
+    .review-canvas {
+      display: block;
+      max-width: 100%;
+      border: 2px solid var(--ink-pencil);
+      border-radius: 6px;
+      background: var(--paper-bg);
+    }
+
+    /* Estilos de Selección de Tipo de Hoja */
+    .paper-type-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+
+    /* Popover de Sellos / Reacciones Escolares */
+    .reaction-popover {
+      position: absolute;
+      top: 50px;
+      right: 12px;
+      z-index: 45;
+      background: var(--paper-card);
+      border: 2px solid var(--ink-pencil);
+      border-radius: var(--sketch-radius);
+      box-shadow: 3px 4px 0 rgba(31, 41, 55, 0.25);
+      padding: 8px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      width: 220px;
+    }
+
+    .reaction-popover.hidden {
+      display: none;
+    }
+
+    .stamp-chip {
+      padding: 6px 4px;
+      background: var(--paper-bg);
+      border: 1.5px solid rgba(55, 65, 81, 0.4);
+      border-radius: 8px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      color: var(--ink-dark);
+      transition: transform 0.1s;
+    }
+
+    .stamp-chip:active {
+      transform: scale(0.92);
+    }
+
+    .stamp-chip span {
+      font-size: 1.15rem;
+    }
+
+    /* Estampa animada en el cuaderno */
+    .stamp-stage {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 35;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .stamp-stage.hidden {
+      display: none;
+    }
+
+    .ink-stamp {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 18px;
+      border: 3.5px dashed #b91c1c;
+      border-radius: 12px;
+      background: rgba(254, 242, 242, 0.95);
+      color: #b91c1c;
+      box-shadow: 0 4px 12px rgba(185, 28, 28, 0.3);
+      animation: stampSlam 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+      transform-origin: center;
+    }
+
+    .ink-stamp.host-ink {
+      border-color: #1d4ed8;
+      background: rgba(239, 246, 255, 0.95);
+      color: #1d4ed8;
+      box-shadow: 0 4px 12px rgba(29, 78, 216, 0.3);
+    }
+
+    @keyframes stampSlam {
+      0% {
+        transform: scale(2.8) rotate(-14deg);
+        opacity: 0;
+      }
+
+      70% {
+        transform: scale(0.92) rotate(-5deg);
+        opacity: 1;
+      }
+
+      100% {
+        transform: scale(1) rotate(-6deg);
+        opacity: 1;
+      }
+    }
+
+    .ink-stamp .stamp-icon {
+      font-size: 2.2rem;
+      line-height: 1;
+    }
+
+    .ink-stamp .stamp-text {
+      font-family: var(--font-hand);
+      font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    .ink-stamp .stamp-author {
+      font-size: 0.7rem;
+      font-weight: 700;
+      opacity: 0.8;
+    }
+
+    /* Modal de Replay */
+    .replay-modal {
+      position: absolute;
+      inset: 0;
+      background: var(--paper-bg);
+      z-index: 65;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 12px 12px 40px;
+      gap: 8px;
+    }
+
+    .replay-modal.hidden {
+      display: none;
+    }
+
+    .replay-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .replay-info-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px;
+      background: rgba(255, 254, 249, 0.85);
+      border: 1.5px solid rgba(55, 65, 81, 0.25);
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .replay-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 0;
+    }
+
+    .replay-btn {
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 2px solid var(--ink-dark);
+      background: var(--paper-card);
+      font-family: var(--font-hand);
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .replay-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .replay-btn.primary {
+      background: var(--ink-host);
+      color: #fff;
+      border-color: var(--ink-host);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="notebook-shell">
+    <div class="binder-holes" aria-hidden="true">
+      <span class="binder-hole"></span>
+      <span class="binder-hole"></span>
+      <span class="binder-hole"></span>
+      <span class="binder-hole"></span>
+      <span class="binder-hole"></span>
+      <span class="binder-hole"></span>
+    </div>
+
+    <section class="view active" id="lobbyView">
+      <div class="scroll-body">
+        <div class="header-banner">
+          <div class="brand-wrap">
+            <svg width="34" height="34" viewBox="0 0 40 40" fill="none" stroke="#1f2937" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 10 L26 6 L31 8" />
+              <path d="M16 11 H24 V15 H16 Z" />
+              <ellipse cx="20" cy="25" rx="10" ry="11" fill="#fef9c3" />
+              <path d="M11 22 H29 M11 28 H29 M20 14 V36" stroke-width="1.5" />
+              <path d="M31 8 L35 5 M32 11 L36 12" stroke="#dc2626" />
+            </svg>
+            <div>
+              <h1 class="app-title">Batalla de Cuaderno</h1>
+              <p class="app-subtitle">Multijugador online por sala</p>
+            </div>
+          </div>
+          <button class="icon-btn sound-toggle-btn" type="button" aria-label="Sonido">
+            <svg class="icon-sound-on" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+            </svg>
+            <svg class="icon-sound-off hidden" width="17" height="17" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="paper-card">
+          <div class="card-title-row">
+            <span class="card-title">Tu Perfil</span>
+            <span class="status-badge idle" id="lobbyStatusBadge">
+              <span class="status-dot"></span>
+              <span id="lobbyStatusText">Sin conexión</span>
+            </span>
+          </div>
+          <input type="text" class="text-input" id="playerNameInput" placeholder="Tu nombre (ej. Samir)" maxlength="14"
+            value="Jugador" />
+          <div class="error-banner hidden" id="lobbyErrorBanner"></div>
+        </div>
+
+        <div class="paper-card" id="lobbyActionsCard">
+          <span class="card-title">Jugar en Sala</span>
+          <button class="sketch-btn host" id="createRoomBtn" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+              stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Crear Sala</span>
+          </button>
+
+          <div style="text-align:center; font-size:0.74rem; font-weight:800; color:var(--ink-muted);">O ÚNETE CON UN
+            CÓDIGO</div>
+
+          <div class="join-row">
+            <input type="text" class="text-input code-input" id="joinCodeInput" placeholder="XXXX" maxlength="4"
+              autocomplete="off" />
+            <button class="sketch-btn guest compact auto-width" id="joinRoomBtn" type="button">Unirse</button>
+          </div>
+        </div>
+
+        <div class="paper-card hidden" id="roomPanel">
+          <div class="card-title-row">
+            <span class="card-title">Sala Activa</span>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button class="preset-btn hidden chat-toggle-btn" id="lobbyChatBtn" type="button">Mensajes</button>
+              <button class="preset-btn" id="leaveRoomBtn" type="button">Salir</button>
+            </div>
+          </div>
+
+          <div class="room-code-box" id="roomCodeContainer">
+            <div>
+              <div style="font-size:0.7rem; font-weight:800; color:var(--ink-host);">CÓDIGO DE SALA</div>
+              <div class="room-code-text" id="roomCodeDisplay">----</div>
+            </div>
+            <button class="sketch-btn host compact auto-width" id="copyCodeBtn" type="button">Copiar</button>
+          </div>
+
+          <div class="players-strip">
+            <div class="player-chip host">
+              <span class="player-chip-role">ANFITRIÓN (AZUL)</span>
+              <span class="player-chip-name" id="hostNameDisplay">...</span>
+            </div>
+            <span style="font-family:var(--font-hand); font-size:1.2rem; font-weight:700;">VS</span>
+            <div class="player-chip guest">
+              <span class="player-chip-role">INVITADO (ROJO)</span>
+              <span class="player-chip-name" id="guestNameDisplay">Esperando...</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="paper-card sticky hidden" id="roomConfigCard">
+          <div class="card-title-row">
+            <span class="card-title">Reglas de la Sala</span>
+            <span style="font-size:0.7rem; font-weight:800; color:var(--ink-muted);" id="configRoleHint">Control del
+              anfitrión</span>
+          </div>
+
+          <div class="choice-grid" id="soldierCountGroup">
+            <button class="choice-btn" type="button" data-count="1">
+              <span>1 Soldado</span>
+              <small>Rápido</small>
+            </button>
+            <button class="choice-btn active" type="button" data-count="3">
+              <span>3 Soldados</span>
+              <small>Clásico</small>
+            </button>
+          </div>
+
+          <div class="rules-list">
+            <div class="rule-row" style="flex-direction:column; align-items:stretch; gap:6px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div class="rule-info">
+                  <span class="rule-name">Radio de la Bomba</span>
+                  <span class="rule-desc">Radio de explosión del disparo estándar (Granada)</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:4px;">
+                  <input type="number" id="bombRadiusInput" min="6" max="80" step="1" value="18"
+                    style="width:48px; text-align:center; padding:3px 4px; border:1.5px solid rgba(55,65,81,0.3); border-radius:6px; font-family:var(--font-hand); font-weight:800; font-size:0.9rem; background:#fff;" />
+                  <span style="font-size:0.75rem; font-weight:700; color:var(--ink-muted);">px</span>
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <input type="range" id="bombRadiusSlider" min="8" max="50" step="1" value="18"
+                  style="flex:1; cursor:pointer; accent-color:var(--ink-host);" />
+                <div style="display:flex; gap:4px;">
+                  <button class="preset-btn" type="button" id="bombPresetSmall"
+                    style="padding:2px 6px; font-size:0.68rem;">14px</button>
+                  <button class="preset-btn" type="button" id="bombPresetDefault"
+                    style="padding:2px 6px; font-size:0.68rem;">18px</button>
+                  <button class="preset-btn" type="button" id="bombPresetClassic"
+                    style="padding:2px 6px; font-size:0.68rem;">34px</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="rule-row" style="flex-direction:column; align-items:stretch; gap:6px;">
+              <div class="rule-info">
+                <span class="rule-name">Estilo de Hoja</span>
+                <span class="rule-desc">Cuadriculada, rayada, milimetrada o limpia</span>
+              </div>
+              <div class="paper-type-grid" id="paperTypeGroup">
+                <button class="choice-btn active" type="button" data-paper="grid"
+                  style="padding:5px 2px; font-size:0.75rem;">
+                  <span>Cuadrícula</span>
+                  <small>Clásica</small>
+                </button>
+                <button class="choice-btn" type="button" data-paper="lined" style="padding:5px 2px; font-size:0.75rem;">
+                  <span>Rayada</span>
+                  <small>Líneas</small>
+                </button>
+                <button class="choice-btn" type="button" data-paper="graph" style="padding:5px 2px; font-size:0.75rem;">
+                  <span>Milimetrada</span>
+                  <small>Malla fina</small>
+                </button>
+                <button class="choice-btn" type="button" data-paper="blank" style="padding:5px 2px; font-size:0.75rem;">
+                  <span>Limpia</span>
+                  <small>Sin líneas</small>
+                </button>
+              </div>
+            </div>
+
+            <label class="rule-row">
+              <div class="rule-info">
+                <span class="rule-name">Modo Doblar la Hoja</span>
+                <span class="rule-desc">Apuntas en tu hoja y el doblez refleja el tiro en espejo.</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="optFoldMode" />
+                <span class="toggle-track"></span>
+              </span>
+            </label>
+
+            <label class="rule-row">
+              <div class="rule-info">
+                <span class="rule-name">Arsenal Escolar</span>
+                <span class="rule-desc">Mancha de tinta, avión de papel, grapas y regla radar.</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="optArsenal" />
+                <span class="toggle-track"></span>
+              </span>
+            </label>
+
+            <label class="rule-row">
+              <div class="rule-info">
+                <span class="rule-name">Racha de Impactos</span>
+                <span class="rule-desc">Turno extra inmediato al acertar a un soldado.</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="optStreak" />
+                <span class="toggle-track"></span>
+              </span>
+            </label>
+
+            <label class="rule-row">
+              <div class="rule-info">
+                <span class="rule-name">Soldados con Prenda</span>
+                <span class="rule-desc">Cada soldado eliminado revela una prenda o premio.</span>
+              </div>
+              <span class="toggle-switch">
+                <input type="checkbox" id="optDares" />
+                <span class="toggle-track"></span>
+              </span>
+            </label>
+          </div>
+
+          <button class="sketch-btn host" id="startMatchBtn" type="button" disabled>Iniciar Partida</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="gameView">
+      <header class="game-topbar">
+        <div class="turn-badge host" id="turnBadge">
+          <span id="turnBadgeText">Preparación</span>
+        </div>
+        <div class="topbar-right">
+          <span class="conn-pill online" id="gameConnPill">
+            <span class="status-dot"></span>
+            <span id="gameConnText">Conectado</span>
+          </span>
+          <span class="counter-pill" id="remainingPill">0/3</span>
+          <button class="icon-btn" id="gameReactionBtn" type="button" aria-label="Sellos"
+            style="width:30px; height:30px; font-size:1.1rem;" title="Sellos y Reacciones">
+            💮
+          </button>
+          <button class="icon-btn chat-toggle-btn" id="gameChatBtn" type="button" aria-label="Mensajes"
+            style="width:30px; height:30px;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span class="unread-dot hidden" id="chatUnreadBadge">0</span>
+          </button>
+          <button class="icon-btn sound-toggle-btn" type="button" aria-label="Sonido" style="width:30px; height:30px;">
+            <svg class="icon-sound-on" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+            </svg>
+            <svg class="icon-sound-off hidden" width="15" height="15" viewBox="0 0 24 24" fill="none"
+              stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+          <button class="exit-mini-btn" id="gameExitBtn" type="button">Salir</button>
+        </div>
+      </header>
+
+      <div class="reaction-popover hidden" id="reactionPopover">
+        <button class="stamp-chip" type="button" data-stamp="10">
+          <span>💯</span> 10/10
+        </button>
+        <button class="stamp-chip" type="button" data-stamp="star">
+          <span>⭐</span> Genial
+        </button>
+        <button class="stamp-chip" type="button" data-stamp="bullseye">
+          <span>🎯</span> Diana
+        </button>
+        <button class="stamp-chip" type="button" data-stamp="gasp">
+          <span>😱</span> ¡Casi!
+        </button>
+        <button class="stamp-chip" type="button" data-stamp="miss">
+          <span>💤</span> Lejos
+        </button>
+        <button class="stamp-chip" type="button" data-stamp="pro">
+          <span>👑</span> Pro
+        </button>
+      </div>
+
+      <div class="reconnect-banner hidden" id="reconnectBanner">El rival se desconectó momentáneamente. Esperando
+        reconexión...</div>
+
+      <div class="score-strip" id="scoreStrip">
+        <div class="score-matchup">
+          <span class="score-side host">
+            <span class="score-side-name" id="scoreHostName">Azul</span>
+            <span class="score-num" id="scoreHostVal">0</span>
+          </span>
+          <span style="color:var(--ink-muted);">-</span>
+          <span class="score-side guest">
+            <span class="score-num" id="scoreGuestVal">0</span>
+            <span class="score-side-name" id="scoreGuestName">Rojo</span>
+          </span>
+        </div>
+        <span class="round-pill" id="roundPill">Ronda 1</span>
+      </div>
+
+
+      <div class="tab-switcher hidden" id="boardTabs">
+        <button class="tab-btn active" id="tabAttackBtn" type="button">Atacar (Hoja Rival)</button>
+        <button class="tab-btn" id="tabOwnBtn" type="button">Mi Hoja</button>
+      </div>
+
+      <div class="status-strip">
+        <span id="statusInstruction">Toca la hoja para ubicar tus soldados</span>
+        <span id="daresCounterBadge" class="hidden" style="color:var(--ink-amber); font-weight:800;">Prendas: 0</span>
+      </div>
+
+      <div class="canvas-stage">
+        <div class="canvas-frame" id="canvasFrame">
+          <canvas id="gameCanvas"></canvas>
+          <div class="fold-flap" id="foldFlap">Doblando hoja...</div>
+          <div class="toast-banner hidden" id="feedbackToast"></div>
+          <div class="stamp-stage hidden" id="stampStage">
+            <div class="ink-stamp" id="inkStampGraphic">
+              <span class="stamp-icon" id="stampIcon">💯</span>
+              <span class="stamp-text" id="stampText">¡REVISADO 10/10!</span>
+              <span class="stamp-author" id="stampAuthor">De Anfitrión</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dare-setup-panel hidden" id="dareSetupPanel">
+        <div class="dare-setup-header">
+          <span>Prendas de tus soldados</span>
+          <button class="preset-btn" id="suggestDaresBtn" type="button">Sugerir</button>
+        </div>
+        <div id="dareInputsContainer" style="display:flex; flex-direction:column; gap:4px;"></div>
+      </div>
+
+      <div class="bottom-controls" id="setupControls">
+        <div class="btn-row">
+          <button class="sketch-btn secondary compact" id="clearSoldiersBtn" type="button">Borrar</button>
+          <button class="sketch-btn secondary compact" id="randomSoldiersBtn" type="button">Aleatorio</button>
+        </div>
+        <button class="sketch-btn host" id="readySetupBtn" type="button" disabled>Listo</button>
+      </div>
+
+      <div class="bottom-controls hidden" id="battleControls">
+        <div class="weapon-bar hidden" id="weaponBar"></div>
+        <button class="sketch-btn host" id="fireBtn" type="button" disabled>Lanzar</button>
+      </div>
+    </section>
+
+    <div class="chat-bubble-toast hidden" id="chatBubbleToast">
+      <span class="chat-bubble-sender" id="chatBubbleSender"></span>
+      <span id="chatBubbleText"></span>
+    </div>
+
+    <div class="chat-drawer hidden" id="chatDrawer">
+      <div class="chat-drawer-header">
+        <span class="chat-drawer-title">Mensajes Rápidos</span>
+        <button class="preset-btn" id="closeChatBtn" type="button">Cerrar</button>
+      </div>
+      <div class="chat-messages-list" id="chatMessagesList">
+        <div class="chat-empty">Envía un mensaje rápido o escribe algo corto.</div>
+      </div>
+      <div class="quick-chips-bar" id="quickChipsBar"></div>
+      <div class="chat-input-row">
+        <input type="text" class="chat-text-input" id="chatTextInput" placeholder="Mensaje corto..." maxlength="60"
+          autocomplete="off" />
+        <button class="sketch-btn host compact auto-width" id="sendChatBtn" type="button">Enviar</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="victoryOverlay">
+      <div class="modal-card">
+        <svg width="52" height="52" viewBox="0 0 64 64" fill="none" stroke="#1f2937" stroke-width="2.6"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 12h28v16c0 9-6 16-14 16s-14-7-14-16V12z" fill="#fef08a" />
+          <path d="M18 16H9c0 8 4 12 9 13" />
+          <path d="M46 16h9c0 8-4 12-9 13" />
+          <path d="M32 44v8" />
+          <path d="M20 54h24l-3-4H23l-3 4z" fill="#e5e7eb" />
+        </svg>
+        <h2 class="overlay-title" id="victoryTitle">Victoria</h2>
+        <p class="overlay-text" id="victorySubtitle"></p>
+
+        <div class="victory-score-box">
+          <div class="victory-score-col host">
+            <span class="victory-score-name" id="vicScoreHostName">Azul</span>
+            <span class="victory-score-val" id="vicScoreHostVal">0</span>
+          </div>
+          <span class="victory-score-sep" id="vicRoundLabel">Ronda 1</span>
+          <div class="victory-score-col guest">
+            <span class="victory-score-name" id="vicScoreGuestName">Rojo</span>
+            <span class="victory-score-val" id="vicScoreGuestVal">0</span>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-val" id="statShots">0</span>
+            <span class="stat-lbl">Tus disparos</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-val" id="statAccuracy">0%</span>
+            <span class="stat-lbl">Tu precisión</span>
+          </div>
+        </div>
+
+        <div class="dare-unlock-box hidden" id="victoryDaresBox">
+          <span class="dare-unlock-title">Prendas reveladas</span>
+          <ul class="dare-unlock-list" id="victoryDaresList"></ul>
+        </div>
+
+        <div class="btn-row" style="width:100%;">
+          <button class="sketch-btn secondary compact" id="exportPhotoBtn" type="button">📸 Guardar Foto</button>
+          <button class="sketch-btn secondary compact" id="replayMatchBtn" type="button">▶️ Ver Replay</button>
+        </div>
+        <button class="sketch-btn secondary compact" id="viewFinalBoardsBtn" type="button">Ver ambas hojas</button>
+        <div class="btn-row" style="width:100%;">
+          <button class="sketch-btn secondary compact" id="backLobbyBtn" type="button">Salir</button>
+          <button class="sketch-btn host compact" id="rematchBtn" type="button">Revancha</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="exitConfirmOverlay">
+      <div class="modal-card">
+        <h2 class="overlay-title guest">¿Salir de la partida?</h2>
+        <p class="overlay-text">Si sales ahora se cerrará la sala y perderás el progreso de esta partida.</p>
+        <div class="btn-row" style="width:100%;">
+          <button class="sketch-btn secondary compact" id="cancelExitBtn" type="button">Cancelar</button>
+          <button class="sketch-btn guest compact" id="confirmExitBtn" type="button">Salir</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="review-modal hidden" id="reviewModal">
+      <div class="review-header">
+        <h3 class="overlay-title" style="font-size:1.35rem;">Hojas Finales</h3>
+        <div style="display:flex; gap:6px;">
+          <button class="preset-btn" id="exportReviewPhotoBtn" type="button" style="padding:4px 8px;">📸 Foto</button>
+          <button class="preset-btn" id="openReplayFromReviewBtn" type="button" style="padding:4px 8px;">▶️
+            Replay</button>
+          <button class="preset-btn" id="closeReviewBtn" type="button" style="padding:4px 10px;">Cerrar</button>
+        </div>
+      </div>
+      <div class="review-canvases" id="reviewCanvasesWrap">
+        <div class="review-sheet-block">
+          <span class="review-sheet-label host" id="reviewLabelHost">Hoja Anfitrión</span>
+          <canvas class="review-canvas" id="reviewCanvasHost"></canvas>
+        </div>
+        <div class="review-sheet-block">
+          <span class="review-sheet-label guest" id="reviewLabelGuest">Hoja Invitado</span>
+          <canvas class="review-canvas" id="reviewCanvasGuest"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="replay-modal hidden" id="replayModal">
+      <div class="replay-header">
+        <h3 class="overlay-title" style="font-size:1.35rem;">Replay de la Partida</h3>
+        <button class="preset-btn" id="closeReplayBtn" type="button" style="padding:5px 10px;">Cerrar Replay</button>
+      </div>
+      <div class="replay-info-bar">
+        <span id="replayTurnInfo">Jugada 0 de 0</span>
+        <span id="replayActionDesc" style="color:var(--ink-host); font-weight:800;">Inicio de la partida</span>
+      </div>
+      <div class="review-canvases" id="replayCanvasesWrap" style="flex:1;">
+        <div class="review-sheet-block">
+          <span class="review-sheet-label host" id="replayLabelHost">Hoja Anfitrión</span>
+          <canvas class="review-canvas" id="replayCanvasHost"></canvas>
+        </div>
+        <div class="review-sheet-block">
+          <span class="review-sheet-label guest" id="replayLabelGuest">Hoja Invitado</span>
+          <canvas class="review-canvas" id="replayCanvasGuest"></canvas>
+        </div>
+      </div>
+      <div class="replay-controls">
+        <button class="replay-btn" id="replayFirstBtn" type="button" title="Primer tiro">⏮️</button>
+        <button class="replay-btn" id="replayPrevBtn" type="button" title="Anterior">◀️</button>
+        <button class="replay-btn primary" id="replayPlayPauseBtn" type="button" title="Reproducir">▶️ Auto</button>
+        <button class="replay-btn" id="replayNextBtn" type="button" title="Siguiente">▶️</button>
+        <button class="replay-btn" id="replayLastBtn" type="button" title="Último tiro">⏩</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const LOGICAL_W = 360;
+      const LOGICAL_H = 440;
+      const PLAY_BOUNDS = { left: 44, right: 344, top: 22, bottom: 422 };
+      const PLAY_W = PLAY_BOUNDS.right - PLAY_BOUNDS.left;
+      const PLAY_H = PLAY_BOUNDS.bottom - PLAY_BOUNDS.top;
+      const SOLDIER_RADIUS = 16;
+      const MIN_GAP = 50;
+      // Radio de explosión de la bomba estándar (reducido a 18px por defecto, antes 34px).
+      // Puedes parametrizar este valor aquí o desde la pantalla de reglas de la sala:
+      const DEFAULT_BOMB_RADIUS = 18;
+      let STD_BLAST = DEFAULT_BOMB_RADIUS;
+      function getBombRadius() {
+        const val = Number(state?.config?.bombRadius);
+        return (!isNaN(val) && val > 0) ? val : STD_BLAST;
+      }
+      function setBombRadius(val) {
+        const num = Math.max(4, Math.min(100, Number(val) || DEFAULT_BOMB_RADIUS));
+        STD_BLAST = num;
+        if (state && state.config) state.config.bombRadius = num;
+        return num;
+      }
+      const INK_BLAST = 64;
+      const STAPLE_BLAST = 18;
+      const PLANE_CORRIDOR = 22;
+      const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const MQTT_BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
+      const TOPIC_PREFIX = 'batalla-cuaderno/v1/';
+      const JOIN_TIMEOUT_MS = 7000;
+      const STORAGE_KEY = 'notebook_battle_session_v1';
+      const SESSION_TTL_MS = 3 * 60 * 60 * 1000;
+      const MAX_CHAT_HISTORY = 20;
+      const CHAT_COOLDOWN_MS = 400;
+
+      const QUICK_MESSAGES = [
+        'Buen tiro',
+        'Casi me das',
+        'Uy, cerca',
+        'Jaja',
+        'Apurate',
+        'Ya caiste',
+        'Suerte',
+        'Revancha'
+      ];
+
+      const SUGGESTED_DARES = [
+        'Masaje de 5 minutos',
+        'Elegir la próxima película',
+        'Preparar un café o té',
+        'Pagar el próximo helado',
+        'Elegir la música del día',
+        'Traer un vaso de agua',
+        'Un abrazo de 30 segundos'
+      ];
+
+      const STICKERS_DATA = {
+        '10': { icon: '💯', text: '¡REVISADO 10/10!' },
+        'star': { icon: '⭐', text: '¡GENIAL!' },
+        'bullseye': { icon: '🎯', text: '¡EN EL BLANCO!' },
+        'gasp': { icon: '😱', text: '¡POR POCO!' },
+        'miss': { icon: '💤', text: '¡MUY LEJOS!' },
+        'pro': { icon: '👑', text: '¡PRO TOTAL!' }
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      const state = {
+        role: null,
+        roomCode: '',
+        playerToken: '',
+        opponentToken: null,
+        myName: 'Jugador',
+        opponentName: 'Rival',
+        opponentId: null,
+        isConnected: false,
+        opponentOnline: false,
+        connectionStatus: 'idle',
+        soundEnabled: true,
+        config: {
+          soldierCount: 3,
+          bombRadius: DEFAULT_BOMB_RADIUS,
+          paperType: 'grid',
+          foldMode: false,
+          arsenal: false,
+          streak: false,
+          dares: false
+        },
+        phase: 'lobby',
+        activeTab: 'attack',
+        isMyTurn: false,
+        myReady: false,
+        opponentReady: false,
+        rematchSent: false,
+        opponentRematch: false,
+        mySoldiers: [],
+        draftDares: {},
+        enemyRevealedSoldiers: [],
+        enemyFullBoard: null,
+        myAttacks: [],
+        incomingAttacks: [],
+        matchTimeline: [],
+        weapons: { ink: 1, airplane: 1, staples: 1, radar: 1 },
+        selectedWeapon: 'grenade',
+        aimPoint: null,
+        airplaneDraft: null,
+        radarQuadrants: null,
+        revealedDares: [],
+        myStats: { shots: 0, hits: 0 },
+        victoryWon: null,
+        scores: { host: 0, guest: 0 },
+        roundNumber: 1,
+        scoreAwardedForRound: false,
+        chatMessages: [],
+        chatOpen: false,
+        unreadChatCount: 0,
+        lastChatSentAt: 0,
+        anim: null,
+        toastTimer: null,
+        chatBubbleTimer: null,
+        stampTimer: null
+      };
+
+      const myClientId = 'bc_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      let mqttClient = null;
+      let currentTopic = '';
+      let joinTimeoutId = null;
+      let audioCtx = null;
+      let isRestoringSession = false;
+
+      function generateToken() {
+        return 'tok_' + Math.random().toString(36).slice(2, 11) + Date.now().toString(36);
+      }
+
+      function saveSession() {
+        if (!state.roomCode || !state.role || !state.playerToken) return;
+        const payload = {
+          role: state.role,
+          roomCode: state.roomCode,
+          playerToken: state.playerToken,
+          opponentToken: state.opponentToken,
+          myName: state.myName,
+          opponentName: state.opponentName,
+          config: state.config,
+          phase: state.phase,
+          activeTab: state.activeTab,
+          isMyTurn: state.isMyTurn,
+          myReady: state.myReady,
+          opponentReady: state.opponentReady,
+          rematchSent: state.rematchSent,
+          opponentRematch: state.opponentRematch,
+          mySoldiers: state.mySoldiers,
+          draftDares: state.draftDares,
+          enemyRevealedSoldiers: state.enemyRevealedSoldiers,
+          enemyFullBoard: state.enemyFullBoard,
+          myAttacks: state.myAttacks,
+          incomingAttacks: state.incomingAttacks,
+          weapons: state.weapons,
+          selectedWeapon: state.selectedWeapon,
+          radarQuadrants: state.radarQuadrants,
+          revealedDares: state.revealedDares,
+          myStats: state.myStats,
+          victoryWon: state.victoryWon,
+          scores: state.scores,
+          roundNumber: state.roundNumber,
+          scoreAwardedForRound: state.scoreAwardedForRound,
+          chatMessages: state.chatMessages.slice(-MAX_CHAT_HISTORY),
+          matchTimeline: state.matchTimeline || [],
+          savedAt: Date.now()
+        };
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (_) { }
+      }
+
+      function clearSession() {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (_) { }
+      }
+
+      function loadSession() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return null;
+          const data = JSON.parse(raw);
+          if (!data || !data.roomCode || !data.role || !data.playerToken || !data.savedAt) {
+            clearSession();
+            return null;
+          }
+          if (Date.now() - data.savedAt > SESSION_TTL_MS) {
+            clearSession();
+            return null;
+          }
+          return data;
+        } catch (_) {
+          clearSession();
+          return null;
+        }
+      }
+
+      function getAudio() {
+        if (!state.soundEnabled) return null;
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => { });
+        }
+        return audioCtx;
+      }
+
+      const soundFX = {
+        tone(freq, dur, type = 'sine', vol = 0.12, delay = 0) {
+          const ctx = getAudio();
+          if (!ctx) return;
+          const now = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.exponentialRampToValueAtTime(vol, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        },
+        noise(dur, freq, type = 'bandpass', vol = 0.16) {
+          const ctx = getAudio();
+          if (!ctx) return;
+          const len = Math.floor(ctx.sampleRate * dur);
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const filter = ctx.createBiquadFilter();
+          filter.type = type;
+          filter.frequency.value = freq;
+          const gain = ctx.createGain();
+          gain.gain.value = vol;
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+          src.start();
+        },
+        tap() { this.tone(520, 0.045, 'triangle', 0.08); },
+        chat() {
+          this.tone(660, 0.07, 'sine', 0.1, 0);
+          this.tone(880, 0.09, 'sine', 0.09, 0.06);
+        },
+        scratch() { this.noise(0.12, 2600, 'bandpass', 0.15); },
+        fold() { this.noise(0.24, 1200, 'bandpass', 0.18); },
+        boom() {
+          this.tone(130, 0.28, 'sine', 0.25);
+          this.noise(0.32, 680, 'lowpass', 0.22);
+        },
+        hit() {
+          this.tone(210, 0.08, 'square', 0.11, 0);
+          this.tone(440, 0.1, 'triangle', 0.12, 0.06);
+        },
+        radar() {
+          this.tone(920, 0.16, 'sine', 0.12, 0);
+          this.tone(1360, 0.22, 'sine', 0.1, 0.14);
+        },
+        win() {
+          this.tone(523.25, 0.12, 'triangle', 0.14, 0);
+          this.tone(659.25, 0.12, 'triangle', 0.14, 0.11);
+          this.tone(783.99, 0.2, 'triangle', 0.16, 0.22);
+        },
+        stamp() {
+          this.noise(0.18, 420, 'lowpass', 0.28);
+          this.tone(150, 0.12, 'triangle', 0.2);
+        }
+      };
+
+      function generateRoomCode() {
+        return Array.from({ length: 4 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, ch => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+      }
+
+      function clampPoint(x, y, pad = 16) {
+        return {
+          x: Math.max(PLAY_BOUNDS.left + pad, Math.min(PLAY_BOUNDS.right - pad, x)),
+          y: Math.max(PLAY_BOUNDS.top + pad, Math.min(PLAY_BOUNDS.bottom - pad, y))
+        };
+      }
+
+      function mirrorAcrossFold(pt) {
+        const ny = (pt.y - PLAY_BOUNDS.top) / PLAY_H;
+        return { x: pt.x, y: PLAY_BOUNDS.top + (1 - ny) * PLAY_H };
+      }
+
+      function extendLineToBounds(x1, y1, x2, y2) {
+        let dx = x2 - x1;
+        let dy = y2 - y1;
+        const len = Math.hypot(dx, dy);
+        if (len < 6) { dx = 1; dy = 0; } else { dx /= len; dy /= len; }
+        const pts = [];
+        [
+          dx !== 0 ? (PLAY_BOUNDS.left - x1) / dx : null,
+          dx !== 0 ? (PLAY_BOUNDS.right - x1) / dx : null,
+          dy !== 0 ? (PLAY_BOUNDS.top - y1) / dy : null,
+          dy !== 0 ? (PLAY_BOUNDS.bottom - y1) / dy : null
+        ].forEach(t => {
+          if (t === null || !Number.isFinite(t)) return;
+          const px = x1 + dx * t;
+          const py = y1 + dy * t;
+          if (px >= PLAY_BOUNDS.left - 1 && px <= PLAY_BOUNDS.right + 1 && py >= PLAY_BOUNDS.top - 1 && py <= PLAY_BOUNDS.bottom + 1) {
+            pts.push({ x: px, y: py, t });
+          }
+        });
+        pts.sort((a, b) => a.t - b.t);
+        if (pts.length >= 2) return { start: pts[0], end: pts[pts.length - 1] };
+        return { start: { x: PLAY_BOUNDS.left, y: y1 }, end: { x: PLAY_BOUNDS.right, y: y1 } };
+      }
+
+      function distPointToSegment(px, py, x1, y1, x2, y2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+        const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+        return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+      }
+
+      function setLobbyStatus(status, label) {
+        state.connectionStatus = status;
+        const badge = $('lobbyStatusBadge');
+        badge.className = `status-badge ${status}`;
+        $('lobbyStatusText').textContent = label;
+      }
+
+      function showLobbyError(msg) {
+        const el = $('lobbyErrorBanner');
+        if (!msg) {
+          el.classList.add('hidden');
+          el.textContent = '';
+          return;
+        }
+        el.textContent = msg;
+        el.classList.remove('hidden');
+      }
+
+      function showToast(msg, cls = '', duration = 2600) {
+        clearTimeout(state.toastTimer);
+        const el = $('feedbackToast');
+        el.textContent = msg;
+        el.className = `toast-banner ${cls}`;
+        if (duration > 0) {
+          state.toastTimer = setTimeout(() => el.classList.add('hidden'), duration);
+        }
+      }
+
+      function hideToast() {
+        clearTimeout(state.toastTimer);
+        $('feedbackToast').classList.add('hidden');
+      }
+
+      function showChatBubble(senderName, text, role) {
+        clearTimeout(state.chatBubbleTimer);
+        const bubble = $('chatBubbleToast');
+        bubble.className = `chat-bubble-toast ${role || 'host'}`;
+        $('chatBubbleSender').textContent = `${senderName}:`;
+        $('chatBubbleText').textContent = text;
+        state.chatBubbleTimer = setTimeout(() => {
+          bubble.classList.add('hidden');
+        }, 3200);
+      }
+
+      function renderQuickChips() {
+        const bar = $('quickChipsBar');
+        bar.innerHTML = '';
+        QUICK_MESSAGES.forEach((phrase) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'quick-chip-btn';
+          btn.textContent = phrase;
+          btn.addEventListener('click', () => {
+            sendChatMessage(phrase);
+          });
+          bar.appendChild(btn);
+        });
+      }
+
+      function renderChatMessages() {
+        const list = $('chatMessagesList');
+        if (state.chatMessages.length === 0) {
+          list.innerHTML = '<div class="chat-empty">Envía un mensaje rápido o escribe algo corto.</div>';
+          return;
+        }
+        list.innerHTML = state.chatMessages.map((m) => {
+          const cls = `chat-msg-item ${m.role} ${m.mine ? 'mine' : ''}`;
+          return `<div class="${cls}"><div class="chat-msg-author">${escapeHtml(m.sender)}</div><div>${escapeHtml(m.text)}</div></div>`;
+        }).join('');
+        list.scrollTop = list.scrollHeight;
+      }
+
+      function updateChatBadge() {
+        const badge = $('chatUnreadBadge');
+        const lobbyBtn = $('lobbyChatBtn');
+        const canChat = Boolean(state.roomCode && state.isConnected);
+        lobbyBtn.classList.toggle('hidden', !canChat);
+        lobbyBtn.textContent = state.unreadChatCount > 0 ? `Mensajes (${state.unreadChatCount})` : 'Mensajes';
+
+        if (state.unreadChatCount > 0) {
+          badge.textContent = state.unreadChatCount > 9 ? '9+' : String(state.unreadChatCount);
+          badge.classList.remove('hidden');
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+
+      function setChatOpen(open) {
+        state.chatOpen = Boolean(open);
+        $('chatDrawer').classList.toggle('hidden', !state.chatOpen);
+        if (state.chatOpen) {
+          state.unreadChatCount = 0;
+          $('chatBubbleToast').classList.add('hidden');
+          $('sendChatBtn').className = `sketch-btn ${state.role || 'host'} compact auto-width`;
+          renderChatMessages();
+          updateChatBadge();
+        }
+      }
+
+      function pushChatEntry(entry) {
+        state.chatMessages.push(entry);
+        if (state.chatMessages.length > MAX_CHAT_HISTORY) {
+          state.chatMessages = state.chatMessages.slice(-MAX_CHAT_HISTORY);
+        }
+        saveSession();
+        if (state.chatOpen) {
+          renderChatMessages();
+        }
+      }
+
+      function sendChatMessage(rawText) {
+        const text = String(rawText || '').trim().slice(0, 60);
+        if (!text || !state.roomCode) return;
+        const now = Date.now();
+        if (now - state.lastChatSentAt < CHAT_COOLDOWN_MS) return;
+        state.lastChatSentAt = now;
+
+        const entry = {
+          id: 'msg_' + now.toString(36) + Math.random().toString(36).slice(2, 5),
+          sender: state.myName,
+          role: state.role || 'host',
+          text,
+          mine: true,
+          ts: now
+        };
+
+        soundFX.tap();
+        pushChatEntry(entry);
+        sendMessage('chat_msg', {
+          id: entry.id,
+          playerToken: state.playerToken,
+          sender: state.myName,
+          role: state.role || 'host',
+          text
+        });
+      }
+
+      function updateScoreboardUI() {
+        const isHost = state.role === 'host';
+        const hostName = isHost ? state.myName : state.opponentName;
+        const guestName = isHost ? state.opponentName : state.myName;
+        const hostScore = state.scores?.host || 0;
+        const guestScore = state.scores?.guest || 0;
+        const roundText = `Ronda ${state.roundNumber || 1}`;
+
+        $('scoreHostName').textContent = hostName;
+        $('scoreGuestName').textContent = guestName;
+        $('scoreHostVal').textContent = String(hostScore);
+        $('scoreGuestVal').textContent = String(guestScore);
+        $('roundPill').textContent = roundText;
+
+        $('vicScoreHostName').textContent = hostName;
+        $('vicScoreGuestName').textContent = guestName;
+        $('vicScoreHostVal').textContent = String(hostScore);
+        $('vicScoreGuestVal').textContent = String(guestScore);
+        $('vicRoundLabel').textContent = roundText;
+      }
+
+      function awardPointForWin(iWon) {
+        if (state.scoreAwardedForRound) return;
+        const winnerRole = iWon ? state.role : (state.role === 'host' ? 'guest' : 'host');
+        if (winnerRole === 'host' || winnerRole === 'guest') {
+          state.scores[winnerRole] = (state.scores[winnerRole] || 0) + 1;
+          state.scoreAwardedForRound = true;
+        }
+        updateScoreboardUI();
+      }
+
+      function showView(id) {
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        $(id).classList.add('active');
+        if (id === 'gameView') {
+          requestAnimationFrame(() => {
+            fitCanvas(gameCanvas, $('canvasFrame'));
+            renderCanvas();
+          });
+        }
+      }
+
+      function sendMessage(type, payload = {}) {
+        if (mqttClient && mqttClient.connected && currentTopic) {
+          mqttClient.publish(
+            currentTopic,
+            JSON.stringify({ type, senderId: myClientId, ...payload }),
+            { qos: 1 }
+          );
+        }
+      }
+
+      function sendRejoin() {
+        if (!state.roomCode || !state.role || !state.playerToken) return;
+        sendMessage('rejoin', {
+          role: state.role,
+          playerToken: state.playerToken,
+          name: state.myName,
+          phase: state.phase,
+          myReady: state.myReady,
+          isMyTurn: state.isMyTurn,
+          shotsCount: state.myStats.shots,
+          enemyRevealedCount: state.enemyRevealedSoldiers.length
+        });
+      }
+
+      function updateConnectionIndicators() {
+        const pill = $('gameConnPill');
+        const text = $('gameConnText');
+        const banner = $('reconnectBanner');
+        const brokerReady = Boolean(mqttClient && mqttClient.connected);
+
+        if (state.phase === 'lobby' && state.roomCode) {
+          if (!brokerReady) {
+            setLobbyStatus('connecting', 'Reconectando...');
+          } else if (state.isConnected && state.opponentOnline) {
+            setLobbyStatus('connected', 'Conectado');
+          } else if (state.isConnected && !state.opponentOnline) {
+            setLobbyStatus('connecting', 'Rival reconectando...');
+          } else {
+            setLobbyStatus('waiting', 'Esperando rival');
+          }
+        }
+
+        if (state.opponentOnline && brokerReady) {
+          pill.className = 'conn-pill online';
+          text.textContent = 'Conectado';
+          banner.classList.add('hidden');
+        } else {
+          pill.className = 'conn-pill offline';
+          text.textContent = brokerReady ? 'Rival reconectando...' : 'Reconectando...';
+          if (state.phase !== 'lobby') {
+            banner.textContent = brokerReady
+              ? 'El rival se desconectó momentáneamente. Esperando reconexión...'
+              : 'Reconectando con la sala...';
+            banner.classList.remove('hidden');
+          } else {
+            banner.classList.add('hidden');
+          }
+        }
+        updateChatBadge();
+      }
+
+      function clearJoinTimeout() {
+        if (joinTimeoutId) {
+          clearTimeout(joinTimeoutId);
+          joinTimeoutId = null;
+        }
+      }
+
+      function destroyMqtt(notifyExplicitLeave = false) {
+        clearJoinTimeout();
+        if (mqttClient) {
+          const clientRef = mqttClient;
+          mqttClient = null;
+          if (notifyExplicitLeave && clientRef.connected && currentTopic) {
+            try {
+              clientRef.publish(
+                currentTopic,
+                JSON.stringify({
+                  type: 'explicit_leave',
+                  senderId: myClientId,
+                  role: state.role,
+                  playerToken: state.playerToken
+                }),
+                { qos: 1 },
+                () => {
+                  try { clientRef.end(true); } catch (_) { }
+                }
+              );
+            } catch (_) {
+              try { clientRef.end(true); } catch (_) { }
+            }
+          } else {
+            try { clientRef.end(true); } catch (_) { }
+          }
+        }
+        currentTopic = '';
+      }
+
+      function resetToLobby(errorMsg = '', notifyExplicitLeave = false) {
+        destroyMqtt(notifyExplicitLeave);
+        clearSession();
+        state.role = null;
+        state.roomCode = '';
+        state.playerToken = '';
+        state.opponentToken = null;
+        state.opponentName = 'Rival';
+        state.opponentId = null;
+        state.isConnected = false;
+        state.opponentOnline = false;
+        state.phase = 'lobby';
+        state.victoryWon = null;
+        state.chatMessages = [];
+        state.unreadChatCount = 0;
+        state.scores = { host: 0, guest: 0 };
+        state.roundNumber = 1;
+        state.scoreAwardedForRound = false;
+        setChatOpen(false);
+        $('chatBubbleToast').classList.add('hidden');
+        $('victoryOverlay').classList.add('hidden');
+        $('exitConfirmOverlay').classList.add('hidden');
+        $('reviewModal').classList.add('hidden');
+        $('reconnectBanner').classList.add('hidden');
+        $('lobbyActionsCard').classList.remove('hidden');
+        $('roomPanel').classList.add('hidden');
+        $('roomConfigCard').classList.add('hidden');
+        setLobbyStatus(errorMsg ? 'disconnected' : 'idle', errorMsg ? 'Desconectado' : 'Sin conexión');
+        showLobbyError(errorMsg);
+        updateChatBadge();
+        showView('lobbyView');
+      }
+
+      function connectMqttRoom(roomCode, onFirstSubscribed) {
+        destroyMqtt(false);
+        currentTopic = TOPIC_PREFIX + roomCode;
+        let hasSubscribedOnce = false;
+
+        mqttClient = mqtt.connect(MQTT_BROKER_URL, {
+          clientId: myClientId,
+          clean: true,
+          keepalive: 25,
+          connectTimeout: 8000,
+          reconnectPeriod: 2500,
+          will: {
+            topic: currentTopic,
+            payload: JSON.stringify({
+              type: 'peer_offline',
+              senderId: myClientId,
+              role: state.role,
+              playerToken: state.playerToken
+            }),
+            qos: 1,
+            retain: false
+          }
+        });
+
+        mqttClient.on('connect', () => {
+          if (!mqttClient || !currentTopic) return;
+          mqttClient.subscribe(currentTopic, { qos: 1 }, (err) => {
+            if (err) {
+              if (!hasSubscribedOnce && state.phase === 'lobby' && !isRestoringSession) {
+                resetToLobby('No se pudo conectar al canal de la sala.');
+              }
+              return;
+            }
+            if (!hasSubscribedOnce) {
+              hasSubscribedOnce = true;
+              onFirstSubscribed?.();
+            } else {
+              sendRejoin();
+            }
+            updateConnectionIndicators();
+          });
+        });
+
+        mqttClient.on('offline', () => {
+          updateConnectionIndicators();
+        });
+
+        mqttClient.on('close', () => {
+          updateConnectionIndicators();
+        });
+
+        mqttClient.on('message', (_topic, messageBuffer) => {
+          let msg;
+          try {
+            msg = JSON.parse(messageBuffer.toString());
+          } catch (_) {
+            return;
+          }
+          if (!msg || !msg.type || msg.senderId === myClientId) return;
+          handleNetworkMessage(msg);
+        });
+
+        mqttClient.on('error', () => {
+          if (!state.isConnected && state.phase === 'lobby' && !isRestoringSession) {
+            resetToLobby('Error de conexión con el servidor. Revisa tu internet.');
+          }
+        });
+      }
+
+      function createRoom() {
+        showLobbyError('');
+        state.myName = $('playerNameInput').value.trim() || 'Anfitrión';
+        state.role = 'host';
+        state.roomCode = generateRoomCode();
+        state.playerToken = generateToken();
+        state.opponentToken = null;
+        state.opponentId = null;
+        state.isConnected = false;
+        state.opponentOnline = false;
+        state.chatMessages = [];
+        state.unreadChatCount = 0;
+        state.scores = { host: 0, guest: 0 };
+        state.roundNumber = 1;
+        state.scoreAwardedForRound = false;
+        setLobbyStatus('connecting', 'Conectando...');
+
+        connectMqttRoom(state.roomCode, () => {
+          setLobbyStatus('waiting', 'Esperando rival');
+          $('lobbyActionsCard').classList.add('hidden');
+          $('roomPanel').classList.remove('hidden');
+          $('roomConfigCard').classList.remove('hidden');
+          $('roomCodeDisplay').textContent = state.roomCode;
+          saveSession();
+          updateRoomLobbyUI();
+        });
+      }
+
+      function joinRoom() {
+        showLobbyError('');
+        const code = $('joinCodeInput').value.trim().toUpperCase();
+        if (code.length !== 4) {
+          showLobbyError('Ingresa un código válido de 4 caracteres.');
+          return;
+        }
+
+        state.myName = $('playerNameInput').value.trim() || 'Invitado';
+        state.role = 'guest';
+        state.roomCode = code;
+        state.playerToken = generateToken();
+        state.opponentToken = null;
+        state.opponentId = null;
+        state.isConnected = false;
+        state.opponentOnline = false;
+        state.chatMessages = [];
+        state.unreadChatCount = 0;
+        state.scores = { host: 0, guest: 0 };
+        state.roundNumber = 1;
+        state.scoreAwardedForRound = false;
+        setLobbyStatus('connecting', 'Conectando...');
+
+        connectMqttRoom(code, () => {
+          $('lobbyActionsCard').classList.add('hidden');
+          $('roomPanel').classList.remove('hidden');
+          $('roomConfigCard').classList.remove('hidden');
+          $('roomCodeDisplay').textContent = code;
+          updateRoomLobbyUI();
+
+          sendMessage('join_request', { name: state.myName, playerToken: state.playerToken });
+
+          clearJoinTimeout();
+          joinTimeoutId = setTimeout(() => {
+            if (!state.isConnected) {
+              resetToLobby('No se encontró ninguna sala con ese código.');
+            }
+          }, JOIN_TIMEOUT_MS);
+        });
+      }
+
+      function updateRoomLobbyUI() {
+        const isHost = state.role === 'host';
+        const isConnected = state.isConnected;
+
+        $('hostNameDisplay').textContent = isHost ? state.myName : state.opponentName;
+        $('guestNameDisplay').textContent = isHost
+          ? (isConnected ? state.opponentName : 'Esperando...')
+          : state.myName;
+
+        $('configRoleHint').textContent = isHost ? 'Tú configuras las reglas' : 'Reglas del anfitrión';
+        $('soldierCountGroup').querySelectorAll('.choice-btn').forEach(btn => {
+          btn.disabled = !isHost;
+          btn.classList.toggle('active', Number(btn.dataset.count) === state.config.soldierCount);
+        });
+
+        ['optFoldMode', 'optArsenal', 'optStreak', 'optDares'].forEach(id => {
+          $(id).disabled = !isHost;
+        });
+        $('optFoldMode').checked = state.config.foldMode;
+        $('optArsenal').checked = state.config.arsenal;
+        $('optStreak').checked = state.config.streak;
+        $('optDares').checked = state.config.dares;
+
+        const curBombRadius = getBombRadius();
+        if ($('bombRadiusSlider')) {
+          $('bombRadiusSlider').value = curBombRadius;
+          $('bombRadiusSlider').disabled = !isHost;
+        }
+        if ($('bombRadiusInput')) {
+          $('bombRadiusInput').value = curBombRadius;
+          $('bombRadiusInput').disabled = !isHost;
+        }
+        ['bombPresetSmall', 'bombPresetDefault', 'bombPresetClassic'].forEach(id => {
+          if ($(id)) $(id).disabled = !isHost;
+        });
+
+        const curPaper = state.config.paperType || 'grid';
+        if ($('paperTypeGroup')) {
+          $('paperTypeGroup').querySelectorAll('.choice-btn').forEach(btn => {
+            btn.disabled = !isHost;
+            btn.classList.toggle('active', btn.dataset.paper === curPaper);
+          });
+        }
+
+        const startBtn = $('startMatchBtn');
+        startBtn.classList.toggle('hidden', !isHost);
+        startBtn.disabled = !(isConnected && state.opponentOnline);
+        updateChatBadge();
+      }
+
+      function resetRoundState(isRematch = false) {
+        if (isRematch) {
+          state.roundNumber = (state.roundNumber || 1) + 1;
+        }
+        state.scoreAwardedForRound = false;
+        state.matchTimeline = [];
+        state.phase = 'setup';
+        state.activeTab = 'attack';
+        state.isMyTurn = state.role === 'host';
+        state.myReady = false;
+        state.opponentReady = false;
+        state.rematchSent = false;
+        state.opponentRematch = false;
+        state.mySoldiers = [];
+        state.draftDares = {};
+        state.enemyRevealedSoldiers = [];
+        state.enemyFullBoard = null;
+        state.myAttacks = [];
+        state.incomingAttacks = [];
+        state.weapons = { ink: 1, airplane: 1, staples: 1, radar: 1 };
+        state.selectedWeapon = 'grenade';
+        state.aimPoint = null;
+        state.airplaneDraft = null;
+        state.radarQuadrants = null;
+        state.revealedDares = [];
+        state.myStats = { shots: 0, hits: 0 };
+        state.victoryWon = null;
+        state.anim = null;
+        hideToast();
+        setChatOpen(false);
+        $('victoryOverlay').classList.add('hidden');
+        $('exitConfirmOverlay').classList.add('hidden');
+        $('reviewModal').classList.add('hidden');
+        saveSession();
+        showView('gameView');
+        updateScoreboardUI();
+        updateGameHUD();
+        updateConnectionIndicators();
+      }
+
+      function isMatchingOpponent(msg) {
+        if (state.opponentToken && msg.playerToken) {
+          return state.opponentToken === msg.playerToken;
+        }
+        if (state.opponentId && msg.senderId) {
+          return state.opponentId === msg.senderId;
+        }
+        return true;
+      }
+
+      function handleNetworkMessage(msg) {
+        switch (msg.type) {
+          case 'join_request': {
+            if (state.role !== 'host') return;
+            const isReturningGuest =
+              (state.opponentToken && msg.playerToken && state.opponentToken === msg.playerToken) ||
+              !state.opponentOnline;
+            if (state.isConnected && !isReturningGuest && state.opponentId !== msg.senderId) {
+              sendMessage('room_full', { targetId: msg.senderId });
+              return;
+            }
+            const wasOffline = state.isConnected && !state.opponentOnline;
+            state.opponentId = msg.senderId;
+            if (msg.playerToken) state.opponentToken = msg.playerToken;
+            state.opponentName = msg.name || 'Invitado';
+            state.isConnected = true;
+            state.opponentOnline = true;
+            showLobbyError('');
+            sendMessage('join_accepted', {
+              targetId: msg.senderId,
+              playerToken: state.playerToken,
+              name: state.myName,
+              config: state.config
+            });
+            saveSession();
+            updateRoomLobbyUI();
+            updateConnectionIndicators();
+            if (wasOffline && state.phase !== 'lobby') {
+              showToast(`${state.opponentName} se reconectó`, 'streak', 2200);
+            }
+            break;
+          }
+
+          case 'join_accepted':
+            if (state.role !== 'guest') return;
+            if (msg.targetId && msg.targetId !== myClientId) return;
+            clearJoinTimeout();
+            state.opponentId = msg.senderId;
+            if (msg.playerToken) state.opponentToken = msg.playerToken;
+            state.opponentName = msg.name || 'Anfitrión';
+            if (msg.config) state.config = { ...state.config, ...msg.config };
+            state.isConnected = true;
+            state.opponentOnline = true;
+            showLobbyError('');
+            saveSession();
+            updateRoomLobbyUI();
+            updateConnectionIndicators();
+            break;
+
+          case 'rejoin': {
+            const canAcceptRejoin =
+              (state.role === 'host' && msg.role === 'guest') ||
+              (state.role === 'guest' && msg.role === 'host');
+            if (!canAcceptRejoin) return;
+            if (state.opponentToken && msg.playerToken && state.opponentToken !== msg.playerToken && state.opponentOnline) {
+              if (state.role === 'host') {
+                sendMessage('room_full', { targetId: msg.senderId });
+              }
+              return;
+            }
+            const wasOffline = !state.opponentOnline;
+            state.opponentId = msg.senderId;
+            if (msg.playerToken) state.opponentToken = msg.playerToken;
+            if (msg.name) state.opponentName = msg.name;
+            state.isConnected = true;
+            state.opponentOnline = true;
+
+            if (state.phase === 'setup' && msg.myReady) {
+              state.opponentReady = true;
+            }
+
+            sendMessage('rejoin_ack', {
+              targetId: msg.senderId,
+              playerToken: state.playerToken,
+              config: state.config,
+              name: state.myName,
+              phase: state.phase,
+              myReady: state.myReady,
+              isMyTurn: state.isMyTurn,
+              scores: state.scores,
+              roundNumber: state.roundNumber
+            });
+
+            if (state.phase === 'setup' && state.myReady && state.opponentReady) {
+              beginBattlePhase();
+            } else {
+              saveSession();
+              updateRoomLobbyUI();
+              if (state.phase !== 'lobby') updateGameHUD();
+            }
+
+            updateConnectionIndicators();
+            if (wasOffline && state.phase !== 'lobby') {
+              showToast(`${state.opponentName} se reconectó`, 'streak', 2200);
+            }
+            break;
+          }
+
+          case 'rejoin_ack':
+            if (msg.targetId && msg.targetId !== myClientId) return;
+            isRestoringSession = false;
+            state.opponentId = msg.senderId;
+            if (msg.playerToken) state.opponentToken = msg.playerToken;
+            if (msg.name) state.opponentName = msg.name;
+            if (state.role === 'guest' && msg.config) {
+              state.config = { ...state.config, ...msg.config };
+            }
+            if (msg.scores && typeof msg.scores.host === 'number' && typeof msg.scores.guest === 'number') {
+              state.scores = {
+                host: Math.max(state.scores.host || 0, msg.scores.host),
+                guest: Math.max(state.scores.guest || 0, msg.scores.guest)
+              };
+            }
+            if (typeof msg.roundNumber === 'number') {
+              state.roundNumber = Math.max(state.roundNumber || 1, msg.roundNumber);
+            }
+            updateScoreboardUI();
+            state.isConnected = true;
+            state.opponentOnline = true;
+
+            if (state.phase === 'lobby' && msg.phase === 'setup') {
+              resetRoundState();
+            } else if (state.phase === 'setup' && msg.myReady) {
+              state.opponentReady = true;
+              if (state.myReady && state.opponentReady) {
+                beginBattlePhase();
+              }
+            } else if (state.phase === 'battle' && msg.phase === 'battle' && typeof msg.isMyTurn === 'boolean') {
+              if (state.isMyTurn === msg.isMyTurn) {
+                state.isMyTurn = !msg.isMyTurn;
+              }
+            }
+
+            saveSession();
+            updateRoomLobbyUI();
+            if (state.phase !== 'lobby') updateGameHUD();
+            updateConnectionIndicators();
+            break;
+
+          case 'room_full':
+            if (state.role !== 'guest') return;
+            if (msg.targetId && msg.targetId !== myClientId) return;
+            resetToLobby('La sala ya está llena.');
+            break;
+
+          case 'peer_offline':
+            if (!isMatchingOpponent(msg)) return;
+            state.opponentOnline = false;
+            updateRoomLobbyUI();
+            updateConnectionIndicators();
+            if (state.phase !== 'lobby') {
+              showToast('El rival se desconectó momentáneamente. Esperando reconexión...', 'hot', 3400);
+            }
+            break;
+
+          case 'explicit_leave':
+            if (!isMatchingOpponent(msg)) return;
+            resetToLobby('El rival salió de la sala.');
+            break;
+
+          case 'chat_msg': {
+            if (!isMatchingOpponent(msg)) return;
+            const text = String(msg.text || '').trim().slice(0, 60);
+            if (!text) return;
+            if (msg.id && state.chatMessages.some(m => m.id === msg.id)) return;
+            const senderName = msg.sender || state.opponentName;
+            const senderRole = msg.role || (state.role === 'host' ? 'guest' : 'host');
+            state.opponentOnline = true;
+            updateConnectionIndicators();
+            pushChatEntry({
+              id: msg.id || ('msg_' + Date.now().toString(36)),
+              sender: senderName,
+              role: senderRole,
+              text,
+              mine: false,
+              ts: Date.now()
+            });
+            soundFX.chat();
+            if (!state.chatOpen) {
+              state.unreadChatCount += 1;
+              updateChatBadge();
+              showChatBubble(senderName, text, senderRole);
+            }
+            break;
+          }
+
+          case 'sticker_reaction': {
+            if (!isMatchingOpponent(msg)) return;
+            const stickerId = msg.stickerId;
+            const senderName = msg.sender || state.opponentName;
+            const senderRole = msg.role || (state.role === 'host' ? 'guest' : 'host');
+            state.opponentOnline = true;
+            updateConnectionIndicators();
+            triggerStickerStamp(stickerId, senderName, senderRole);
+            break;
+          }
+
+          case 'config_sync':
+            if (!isMatchingOpponent(msg)) return;
+            state.config = { ...state.config, ...msg.config };
+            saveSession();
+            updateRoomLobbyUI();
+            break;
+
+          case 'start_match':
+            if (!isMatchingOpponent(msg)) return;
+            if (msg.config) state.config = { ...state.config, ...msg.config };
+            resetRoundState();
+            break;
+
+          case 'setup_ready':
+            if (!isMatchingOpponent(msg)) return;
+            state.opponentReady = true;
+            state.opponentOnline = true;
+            updateConnectionIndicators();
+            if (state.myReady && state.opponentReady) {
+              beginBattlePhase();
+            } else {
+              saveSession();
+              showToast(`${state.opponentName} ya está listo`, '', 2000);
+            }
+            break;
+
+          case 'fire':
+            if (!isMatchingOpponent(msg)) return;
+            state.opponentOnline = true;
+            updateConnectionIndicators();
+            evaluateIncomingFire(msg);
+            break;
+
+          case 'fire_result':
+            if (!isMatchingOpponent(msg)) return;
+            state.opponentOnline = true;
+            updateConnectionIndicators();
+            applyFireResult(msg);
+            break;
+
+          case 'reveal_board':
+            if (!isMatchingOpponent(msg)) return;
+            state.enemyFullBoard = msg.soldiers || [];
+            saveSession();
+            break;
+
+          case 'rematch_request':
+            if (!isMatchingOpponent(msg)) return;
+            state.opponentRematch = true;
+            state.opponentOnline = true;
+            updateConnectionIndicators();
+            if (state.rematchSent) {
+              resetRoundState(true);
+            } else {
+              saveSession();
+              $('rematchBtn').textContent = 'Aceptar Revancha';
+              showToast(`${state.opponentName} quiere revancha`, '', 2500);
+            }
+            break;
+        }
+      }
+
+      function beginBattlePhase() {
+        state.phase = 'battle';
+        state.isMyTurn = state.role === 'host';
+        state.activeTab = state.isMyTurn ? 'attack' : 'own';
+        soundFX.hit();
+        saveSession();
+        updateGameHUD();
+        renderCanvas();
+        showToast(state.isMyTurn ? 'Tu turno: ataca la hoja rival' : `Turno de ${state.opponentName}`, '', 2200);
+      }
+
+      function evaluateProximity(x, y, radius) {
+        const alive = state.mySoldiers.filter(s => !s.eliminated);
+        if (alive.length === 0) return { label: '', level: 'far' };
+        let minDist = Infinity;
+        alive.forEach(s => {
+          const d = Math.hypot(s.x - x, s.y - y) - radius - SOLDIER_RADIUS;
+          if (d < minDist) minDist = d;
+        });
+        if (minDist <= 28) return { label: 'Hirviendo', level: 'hot' };
+        if (minDist <= 72) return { label: 'Muy cerca', level: 'close' };
+        if (minDist <= 135) return { label: 'Tibio', level: 'warm' };
+        return { label: 'Lejos', level: 'far' };
+      }
+
+      function evaluateIncomingFire(msg) {
+        const { weapon, target, line } = msg;
+
+        if (weapon === 'radar') {
+          const midX = PLAY_BOUNDS.left + PLAY_W / 2;
+          const midY = PLAY_BOUNDS.top + PLAY_H / 2;
+          const quads = new Set();
+          state.mySoldiers.filter(s => !s.eliminated).forEach(s => {
+            const col = s.x < midX ? 0 : 1;
+            const row = s.y < midY ? 0 : 1;
+            quads.add(row * 2 + col + 1);
+          });
+          const radarQuadrants = Array.from(quads).sort();
+          soundFX.radar();
+          state.isMyTurn = true;
+          state.activeTab = 'attack';
+          if (!state.matchTimeline) state.matchTimeline = [];
+          state.matchTimeline.push({
+            step: state.matchTimeline.length + 1,
+            attackerRole: state.role === 'host' ? 'guest' : 'host',
+            attackerName: state.opponentName,
+            weapon: 'radar',
+            radarQuadrants,
+            hits: 0,
+            destroyedUnits: [],
+            hit: false
+          });
+
+          sendMessage('fire_result', {
+            weapon: 'radar',
+            radarQuadrants,
+            hits: 0,
+            destroyedUnits: [],
+            revealedDares: [],
+            keepTurn: false,
+            gameOver: false
+          });
+          saveSession();
+          updateGameHUD();
+          renderCanvas();
+          showToast(`${state.opponentName} usó la Regla Radar`, 'hot');
+          return;
+        }
+
+        let hits = 0;
+        const destroyedUnits = [];
+        const revealedDares = [];
+        let impacts = [];
+        let proximity = { label: '', level: 'far' };
+
+        const hitSoldier = (s) => {
+          if (s.eliminated) return false;
+          s.eliminated = true;
+          hits += 1;
+          destroyedUnits.push({ id: s.id, index: s.index, x: s.x, y: s.y, eliminated: true });
+          if (state.config.dares && s.dare) {
+            const dareItem = { victim: state.myName, dare: s.dare };
+            state.revealedDares.push(dareItem);
+            revealedDares.push(dareItem);
+          }
+          return true;
+        };
+
+        if (weapon === 'airplane' && line) {
+          state.mySoldiers.forEach(s => {
+            if (!s.eliminated && distPointToSegment(s.x, s.y, line.start.x, line.start.y, line.end.x, line.end.y) <= PLANE_CORRIDOR) {
+              hitSoldier(s);
+            }
+          });
+          state.incomingAttacks.push({ weapon: 'airplane', start: line.start, end: line.end, hit: hits > 0 });
+        } else if (weapon === 'staples' && target) {
+          const baseAng = Math.random() * Math.PI * 2;
+          for (let i = 0; i < 4; i++) {
+            const ang = baseAng + (i * Math.PI) / 2 + (Math.random() - 0.5) * 0.4;
+            const dist = 16 + Math.random() * 22;
+            const pt = clampPoint(target.x + Math.cos(ang) * dist, target.y + Math.sin(ang) * dist, 12);
+            let impHit = false;
+            state.mySoldiers.forEach(s => {
+              if (!s.eliminated && Math.hypot(s.x - pt.x, s.y - pt.y) <= STAPLE_BLAST + SOLDIER_RADIUS) {
+                if (hitSoldier(s)) impHit = true;
+              }
+            });
+            impacts.push({ x: pt.x, y: pt.y, radius: STAPLE_BLAST, hit: impHit, angle: ang });
+          }
+          if (hits === 0) proximity = evaluateProximity(target.x, target.y, 36);
+          state.incomingAttacks.push({ weapon: 'staples', x: target.x, y: target.y, impacts, hit: hits > 0, clueLabel: proximity.label, clueLevel: proximity.level });
+        } else if (target) {
+          const r = weapon === 'ink' ? INK_BLAST : getBombRadius();
+          state.mySoldiers.forEach(s => {
+            if (!s.eliminated && Math.hypot(s.x - target.x, s.y - target.y) <= r + SOLDIER_RADIUS) {
+              hitSoldier(s);
+            }
+          });
+          if (hits === 0) proximity = evaluateProximity(target.x, target.y, r);
+          state.incomingAttacks.push({ weapon, x: target.x, y: target.y, radius: r, hit: hits > 0, clueLabel: proximity.label, clueLevel: proximity.level });
+        }
+
+        const remaining = state.mySoldiers.filter(s => !s.eliminated).length;
+        const gameOver = remaining === 0;
+        const keepTurn = !gameOver && state.config.streak && hits > 0;
+
+        const targetPt = target ? { x: Number(target.x) || 0, y: Number(target.y) || 0 } : null;
+        const linePt = line ? {
+          start: { x: Number(line.start?.x) || 0, y: Number(line.start?.y) || 0 },
+          end: { x: Number(line.end?.x) || 0, y: Number(line.end?.y) || 0 }
+        } : null;
+
+        if (!state.matchTimeline) state.matchTimeline = [];
+        state.matchTimeline.push({
+          step: state.matchTimeline.length + 1,
+          attackerRole: state.role === 'host' ? 'guest' : 'host',
+          attackerName: state.opponentName,
+          weapon: weapon || 'grenade',
+          target: targetPt,
+          x: targetPt ? targetPt.x : 0,
+          y: targetPt ? targetPt.y : 0,
+          start: linePt?.start,
+          end: linePt?.end,
+          line: linePt,
+          impacts: impacts ? JSON.parse(JSON.stringify(impacts)) : null,
+          radius: weapon === 'ink' ? INK_BLAST : getBombRadius(),
+          hits,
+          destroyedUnits: [...(destroyedUnits || [])],
+          hit: hits > 0,
+          clueLabel: proximity?.label || ''
+        });
+
+        sendMessage('fire_result', {
+          weapon,
+          target,
+          line,
+          impacts,
+          hits,
+          destroyedUnits,
+          revealedDares,
+          proximity,
+          keepTurn,
+          gameOver,
+          fullBoard: gameOver ? state.mySoldiers : null
+        });
+
+        soundFX.boom();
+        if (hits > 0) soundFX.hit();
+        shakeCanvas();
+
+        if (gameOver) {
+          state.phase = 'victory';
+          state.victoryWon = false;
+          awardPointForWin(false);
+          saveSession();
+          renderCanvas();
+          showVictoryScreen(false);
+          return;
+        }
+
+        state.isMyTurn = !keepTurn;
+        if (state.isMyTurn) state.activeTab = 'attack';
+        else state.activeTab = 'own';
+
+        saveSession();
+        updateGameHUD();
+        renderCanvas();
+        showToast(hits > 0 ? `${state.opponentName} te dio un impacto` : `${state.opponentName} falló`, hits > 0 ? 'hit' : '');
+      }
+
+      function applyFireResult(res) {
+        state.radarQuadrants = null;
+
+        if (res.weapon === 'radar') {
+          state.radarQuadrants = res.radarQuadrants || [];
+          soundFX.radar();
+          const roman = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV' };
+          const txt = state.radarQuadrants.map(q => roman[q]).join(', ');
+          state.isMyTurn = false;
+          state.selectedWeapon = 'grenade';
+          saveSession();
+          updateGameHUD();
+          renderCanvas();
+          showToast(`Radar: actividad en ${txt}`, 'hot', 3200);
+          return;
+        }
+
+        state.myStats.shots += 1;
+        if (res.hits > 0) state.myStats.hits += 1;
+
+        if (res.destroyedUnits && res.destroyedUnits.length > 0) {
+          res.destroyedUnits.forEach(u => {
+            if (!state.enemyRevealedSoldiers.some(e => e.id === u.id)) {
+              state.enemyRevealedSoldiers.push(u);
+            }
+          });
+        }
+
+        if (res.revealedDares && res.revealedDares.length > 0) {
+          res.revealedDares.forEach(d => state.revealedDares.push(d));
+        }
+
+        if (res.weapon === 'airplane') {
+          state.myAttacks.push({ weapon: 'airplane', start: res.line.start, end: res.line.end, hit: res.hits > 0 });
+        } else if (res.weapon === 'staples') {
+          state.myAttacks.push({
+            weapon: 'staples',
+            x: res.target.x,
+            y: res.target.y,
+            impacts: res.impacts || [],
+            hit: res.hits > 0,
+            clueLabel: res.proximity?.label || '',
+            clueLevel: res.proximity?.level || 'far'
+          });
+        } else {
+          state.myAttacks.push({
+            weapon: res.weapon,
+            x: res.target.x,
+            y: res.target.y,
+            radius: res.weapon === 'ink' ? INK_BLAST : getBombRadius(),
+            hit: res.hits > 0,
+            clueLabel: res.proximity?.label || '',
+            clueLevel: res.proximity?.level || 'far'
+          });
+        }
+
+        const targetPt = res.target ? { x: Number(res.target.x) || 0, y: Number(res.target.y) || 0 } : null;
+        const linePt = res.line ? {
+          start: { x: Number(res.line.start?.x) || 0, y: Number(res.line.start?.y) || 0 },
+          end: { x: Number(res.line.end?.x) || 0, y: Number(res.line.end?.y) || 0 }
+        } : null;
+
+        if (!state.matchTimeline) state.matchTimeline = [];
+        state.matchTimeline.push({
+          step: state.matchTimeline.length + 1,
+          attackerRole: state.role,
+          attackerName: state.myName,
+          weapon: res.weapon || 'grenade',
+          target: targetPt,
+          x: targetPt ? targetPt.x : 0,
+          y: targetPt ? targetPt.y : 0,
+          start: linePt?.start,
+          end: linePt?.end,
+          line: linePt,
+          impacts: res.impacts ? JSON.parse(JSON.stringify(res.impacts)) : null,
+          radius: res.weapon === 'ink' ? INK_BLAST : getBombRadius(),
+          hits: res.hits || 0,
+          destroyedUnits: [...(res.destroyedUnits || [])],
+          hit: res.hits > 0,
+          clueLabel: res.proximity?.label || ''
+        });
+
+        soundFX.boom();
+        if (res.hits > 0) soundFX.hit();
+        shakeCanvas();
+
+        const animPt = res.target || (res.line ? res.line.end : { x: LOGICAL_W / 2, y: LOGICAL_H / 2 });
+        runExplosionAnim(animPt.x, animPt.y, res.weapon === 'ink' ? INK_BLAST : getBombRadius(), res.hits > 0, () => {
+          state.aimPoint = null;
+          state.airplaneDraft = null;
+          state.selectedWeapon = 'grenade';
+
+          if (res.gameOver) {
+            state.enemyFullBoard = res.fullBoard || state.enemyRevealedSoldiers;
+            sendMessage('reveal_board', { soldiers: state.mySoldiers });
+            state.phase = 'victory';
+            state.victoryWon = true;
+            awardPointForWin(true);
+            saveSession();
+            renderCanvas();
+            showVictoryScreen(true);
+            return;
+          }
+
+          state.isMyTurn = Boolean(res.keepTurn);
+          saveSession();
+          updateGameHUD();
+          renderCanvas();
+
+          if (res.hits > 0) {
+            showToast(res.keepTurn ? 'Impacto. Tiras de nuevo' : 'Impacto directo', res.keepTurn ? 'streak' : 'hit');
+          } else if (res.proximity?.label) {
+            showToast(`Pista: ${res.proximity.label}`, res.proximity.level === 'hot' ? 'hot' : '');
+          }
+        });
+      }
+
+      function launchFire() {
+        if (state.phase !== 'battle' || !state.isMyTurn) return;
+
+        const weapon = state.selectedWeapon;
+        if (weapon === 'radar') {
+          state.weapons.radar = 0;
+          state.isMyTurn = false;
+          saveSession();
+          updateGameHUD();
+          sendMessage('fire', { weapon: 'radar' });
+          return;
+        }
+
+        let target = state.aimPoint ? { ...state.aimPoint } : null;
+        let line = state.airplaneDraft ? extendLineToBounds(state.airplaneDraft.x1, state.airplaneDraft.y1, state.airplaneDraft.x2, state.airplaneDraft.y2) : null;
+
+        if (weapon === 'airplane' && !line) return;
+        if (weapon !== 'airplane' && !target) return;
+
+        if (weapon !== 'grenade') {
+          state.weapons[weapon] = Math.max(0, state.weapons[weapon] - 1);
+        }
+
+        state.isMyTurn = false;
+        saveSession();
+        updateGameHUD();
+
+        if (state.config.foldMode) {
+          if (target) target = mirrorAcrossFold(target);
+          if (line) {
+            line = { start: mirrorAcrossFold(line.start), end: mirrorAcrossFold(line.end) };
+          }
+          soundFX.fold();
+          const flap = $('foldFlap');
+          flap.classList.remove('folding');
+          void flap.offsetWidth;
+          flap.classList.add('folding');
+          setTimeout(() => {
+            sendMessage('fire', { weapon, target, line });
+          }, 360);
+        } else {
+          sendMessage('fire', { weapon, target, line });
+        }
+      }
+
+      function shakeCanvas() {
+        const frame = $('canvasFrame');
+        frame.classList.remove('shake');
+        void frame.offsetWidth;
+        frame.classList.add('shake');
+      }
+
+      function runExplosionAnim(x, y, radius, isHit, onDone) {
+        state.anim = { x, y, radius, isHit, progress: 0 };
+        const start = performance.now();
+        const dur = 320;
+        function step(now) {
+          const t = Math.min(1, (now - start) / dur);
+          state.anim.progress = t;
+          renderCanvas();
+          if (t < 1) requestAnimationFrame(step);
+          else {
+            state.anim = null;
+            onDone();
+          }
+        }
+        requestAnimationFrame(step);
+      }
+
+      function showVictoryScreen(iWon, silent = false) {
+        if (!silent) soundFX.win();
+        const winnerRole = iWon ? state.role : (state.role === 'host' ? 'guest' : 'host');
+        const winnerName = iWon ? state.myName : state.opponentName;
+        const titleEl = $('victoryTitle');
+        titleEl.textContent = iWon ? 'Ganaste la batalla' : `Ganó ${winnerName}`;
+        titleEl.className = `overlay-title ${winnerRole}`;
+        $('victorySubtitle').textContent = iWon
+          ? `Eliminaste a todos los soldados de ${state.opponentName}.`
+          : `${state.opponentName} eliminó a todos tus soldados.`;
+
+        updateScoreboardUI();
+        const acc = state.myStats.shots > 0 ? Math.round((state.myStats.hits / state.myStats.shots) * 100) : 0;
+        $('statShots').textContent = String(state.myStats.shots);
+        $('statAccuracy').textContent = `${acc}%`;
+
+        const daresBox = $('victoryDaresBox');
+        if (state.config.dares && state.revealedDares.length > 0) {
+          daresBox.classList.remove('hidden');
+          $('victoryDaresList').innerHTML = state.revealedDares
+            .map(d => `<li>${escapeHtml(d.victim)}: ${escapeHtml(d.dare)}</li>`)
+            .join('');
+        } else {
+          daresBox.classList.add('hidden');
+        }
+
+        $('rematchBtn').textContent = state.opponentRematch ? 'Aceptar Revancha' : 'Revancha';
+        $('rematchBtn').disabled = state.rematchSent;
+        $('rematchBtn').className = `sketch-btn ${state.role} compact`;
+        $('victoryOverlay').classList.remove('hidden');
+      }
+
+      const gameCanvas = $('gameCanvas');
+      const gameCtx = gameCanvas.getContext('2d');
+
+      function fitCanvas(canvas, container, maxW = 410, maxH = 500) {
+        const rect = container.getBoundingClientRect();
+        const availW = Math.min(maxW, Math.max(190, rect.width - 4));
+        const availH = Math.min(maxH, Math.max(210, rect.height - 4));
+        const aspect = LOGICAL_W / LOGICAL_H;
+        let cssW = availW;
+        let cssH = cssW / aspect;
+        if (cssH > availH) { cssH = availH; cssW = cssH * aspect; }
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.style.width = `${Math.floor(cssW)}px`;
+        canvas.style.height = `${Math.floor(cssH)}px`;
+        canvas.width = Math.floor(cssW * dpr);
+        canvas.height = Math.floor(cssH * dpr);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(canvas.width / LOGICAL_W, 0, 0, canvas.height / LOGICAL_H, 0, 0);
+      }
+
+      function drawPaper(ctx, showFoldLine = false, customType = null) {
+        const type = customType || state?.config?.paperType || 'grid';
+        let bg = '#fdfbf5';
+        if (type === 'blank') bg = '#ffffff';
+        else if (type === 'graph') bg = '#f8fafc';
+
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        if (type === 'grid') {
+          // Cuadriculado clásico
+          ctx.strokeStyle = 'rgba(59, 130, 246, 0.16)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let x = 20; x < LOGICAL_W; x += 20) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, LOGICAL_H); }
+          for (let y = 20; y < LOGICAL_H; y += 20) { ctx.moveTo(0, y + 0.5); ctx.lineTo(LOGICAL_W, y + 0.5); }
+          ctx.stroke();
+        } else if (type === 'lined') {
+          // Rayada escolar
+          ctx.strokeStyle = 'rgba(59, 130, 246, 0.2)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          for (let y = 22; y < LOGICAL_H; y += 22) { ctx.moveTo(0, y + 0.5); ctx.lineTo(LOGICAL_W, y + 0.5); }
+          ctx.stroke();
+        } else if (type === 'graph') {
+          // Milimetrada técnica
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.1)';
+          ctx.lineWidth = 0.6;
+          ctx.beginPath();
+          for (let x = 10; x < LOGICAL_W; x += 10) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, LOGICAL_H); }
+          for (let y = 10; y < LOGICAL_H; y += 10) { ctx.moveTo(0, y + 0.5); ctx.lineTo(LOGICAL_W, y + 0.5); }
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let x = 30; x < LOGICAL_W; x += 30) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, LOGICAL_H); }
+          for (let y = 30; y < LOGICAL_H; y += 30) { ctx.moveTo(0, y + 0.5); ctx.lineTo(LOGICAL_W, y + 0.5); }
+          ctx.stroke();
+        }
+        // En 'blank' se mantiene la hoja lisa y limpia
+
+        // Margen vertical rojo de cuaderno escolar
+        ctx.strokeStyle = 'rgba(220, 38, 38, 0.44)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(35, 0);
+        ctx.lineTo(35, LOGICAL_H);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(55, 65, 81, 0.18)';
+        ctx.setLineDash([4, 5]);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(PLAY_BOUNDS.left, PLAY_BOUNDS.top, PLAY_W, PLAY_H);
+        ctx.setLineDash([]);
+
+        if (showFoldLine) {
+          ctx.save();
+          ctx.strokeStyle = '#b45309';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([8, 5]);
+          ctx.beginPath();
+          ctx.moveTo(PLAY_BOUNDS.left, PLAY_BOUNDS.top);
+          ctx.lineTo(PLAY_BOUNDS.right, PLAY_BOUNDS.top);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#fef9c3';
+          ctx.fillRect(LOGICAL_W / 2 - 54, 4, 108, 16);
+          ctx.fillStyle = '#92400e';
+          ctx.font = '700 10.5px "Nunito", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('Línea de doblez', LOGICAL_W / 2, 12);
+          ctx.restore();
+        }
+      }
+
+      function drawSoldier(ctx, unit, role, showIndex = false) {
+        const ink = role === 'host' ? '#1d4ed8' : '#dc2626';
+        ctx.save();
+        ctx.translate(unit.x, unit.y);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 2.1;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.arc(0, -9, 5.2, Math.PI, 0);
+        ctx.lineTo(6, -8.5);
+        ctx.lineTo(-6, -8.5);
+        ctx.closePath();
+        ctx.fillStyle = role === 'host' ? 'rgba(29, 78, 216, 0.18)' : 'rgba(220, 38, 38, 0.18)';
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, -6.5, 4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -2); ctx.lineTo(0, 7);
+        ctx.moveTo(-6, 1.5); ctx.lineTo(0, 0.5); ctx.lineTo(6, 2);
+        ctx.moveTo(0, 7); ctx.lineTo(-5, 14);
+        ctx.moveTo(0, 7); ctx.lineTo(5, 14);
+        ctx.stroke();
+
+        if (showIndex && !unit.eliminated) {
+          ctx.fillStyle = ink;
+          ctx.font = '800 9.5px "Nunito", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`#${unit.index}`, 0, 17);
+        }
+
+        if (unit.eliminated) {
+          ctx.strokeStyle = '#111827';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-12, -12); ctx.lineTo(12, 12);
+          ctx.moveTo(12, -12); ctx.lineTo(-12, 12);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawAttack(ctx, atk, attackerRole) {
+        if (!atk) return;
+        const ink = attackerRole === 'host' ? '#1d4ed8' : '#dc2626';
+
+        if (atk.weapon === 'airplane') {
+          const s = atk.start || (atk.line ? atk.line.start : null);
+          const e = atk.end || (atk.line ? atk.line.end : null);
+          if (!s || !e) return;
+          ctx.save();
+          ctx.strokeStyle = atk.hit ? 'rgba(220, 38, 38, 0.7)' : 'rgba(55, 65, 81, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.moveTo(s.x, s.y);
+          ctx.lineTo(e.x, e.y);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        const atX = typeof atk.x === 'number' ? atk.x : (atk.target ? Number(atk.target.x) : 0);
+        const atY = typeof atk.y === 'number' ? atk.y : (atk.target ? Number(atk.target.y) : 0);
+
+        if (atk.weapon === 'staples') {
+          const imps = atk.impacts || [];
+          imps.forEach(imp => {
+            const ix = typeof imp.x === 'number' ? imp.x : atX;
+            const iy = typeof imp.y === 'number' ? imp.y : atY;
+            ctx.save();
+            ctx.translate(ix, iy);
+            ctx.fillStyle = imp.hit ? 'rgba(220, 38, 38, 0.16)' : 'rgba(55, 65, 81, 0.12)';
+            ctx.beginPath();
+            ctx.arc(0, 0, imp.radius || STAPLE_BLAST, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.rotate(imp.angle || 0);
+            ctx.strokeStyle = '#1f2937';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-6, 3); ctx.lineTo(-6, -3); ctx.lineTo(6, -3); ctx.lineTo(6, 3);
+            ctx.stroke();
+            ctx.restore();
+          });
+        } else {
+          const rad = typeof atk.radius === 'number' ? atk.radius : (atk.weapon === 'ink' ? INK_BLAST : getBombRadius());
+          ctx.save();
+          ctx.translate(atX, atY);
+          ctx.fillStyle = atk.weapon === 'ink'
+            ? (attackerRole === 'host' ? 'rgba(29, 78, 216, 0.2)' : 'rgba(220, 38, 38, 0.2)')
+            : (atk.hit ? 'rgba(220, 38, 38, 0.14)' : 'rgba(31, 41, 55, 0.1)');
+          ctx.beginPath();
+          ctx.arc(0, 0, rad, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = atk.weapon === 'ink' ? ink : (atk.hit ? '#b91c1c' : '#4b5563');
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([5, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        if (!atk.hit && atk.clueLabel) {
+          const colors = { hot: '#b91c1c', close: '#c2410c', warm: '#a16207', far: '#4b5563' };
+          ctx.save();
+          ctx.font = '800 10.5px "Nunito", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = colors[atk.clueLevel] || '#374151';
+          ctx.fillText(atk.clueLabel, atX, atY + 12);
+          ctx.restore();
+        }
+      }
+
+      function drawRadar(ctx, quads) {
+        const midX = PLAY_BOUNDS.left + PLAY_W / 2;
+        const midY = PLAY_BOUNDS.top + PLAY_H / 2;
+        [
+          { id: 1, label: 'I', x: PLAY_BOUNDS.left, y: PLAY_BOUNDS.top },
+          { id: 2, label: 'II', x: midX, y: PLAY_BOUNDS.top },
+          { id: 3, label: 'III', x: PLAY_BOUNDS.left, y: midY },
+          { id: 4, label: 'IV', x: midX, y: midY }
+        ].forEach(q => {
+          const active = quads.includes(q.id);
+          if (active) {
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+            ctx.fillRect(q.x, q.y, PLAY_W / 2, PLAY_H / 2);
+          }
+          ctx.strokeStyle = '#374151';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(q.x, q.y, PLAY_W / 2, PLAY_H / 2);
+          ctx.setLineDash([]);
+          ctx.font = '700 24px "Patrick Hand", cursive';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = active ? '#b45309' : 'rgba(55, 65, 81, 0.35)';
+          ctx.fillText(q.label, q.x + PLAY_W / 4, q.y + PLAY_H / 4);
+        });
+      }
+
+      function renderCanvas() {
+        const enemyRole = state.role === 'host' ? 'guest' : 'host';
+
+        if (state.phase === 'setup') {
+          drawPaper(gameCtx, false);
+          state.mySoldiers.forEach(s => drawSoldier(gameCtx, s, state.role, true));
+          return;
+        }
+
+        const isFoldAim = state.phase === 'battle' && state.isMyTurn && state.activeTab === 'attack' && state.config.foldMode && state.selectedWeapon !== 'radar';
+
+        if (state.activeTab === 'own' || isFoldAim) {
+          drawPaper(gameCtx, isFoldAim);
+          state.incomingAttacks.forEach(a => drawAttack(gameCtx, a, enemyRole));
+          state.mySoldiers.forEach(s => drawSoldier(gameCtx, s, state.role, true));
+        } else {
+          drawPaper(gameCtx, false);
+          state.myAttacks.forEach(a => drawAttack(gameCtx, a, state.role));
+          if (state.radarQuadrants) drawRadar(gameCtx, state.radarQuadrants);
+          state.enemyRevealedSoldiers.forEach(s => drawSoldier(gameCtx, s, enemyRole, false));
+        }
+
+        if (state.phase === 'battle' && state.isMyTurn && state.activeTab === 'attack' && state.selectedWeapon !== 'radar') {
+          const ink = state.role === 'host' ? '#1d4ed8' : '#dc2626';
+          if (state.selectedWeapon === 'airplane' && state.airplaneDraft) {
+            const ext = extendLineToBounds(state.airplaneDraft.x1, state.airplaneDraft.y1, state.airplaneDraft.x2, state.airplaneDraft.y2);
+            gameCtx.save();
+            gameCtx.strokeStyle = ink;
+            gameCtx.lineWidth = 2.2;
+            gameCtx.setLineDash([8, 5]);
+            gameCtx.beginPath();
+            gameCtx.moveTo(ext.start.x, ext.start.y);
+            gameCtx.lineTo(ext.end.x, ext.end.y);
+            gameCtx.stroke();
+            gameCtx.restore();
+          } else if (state.aimPoint) {
+            const r = state.selectedWeapon === 'ink' ? INK_BLAST : (state.selectedWeapon === 'staples' ? 46 : getBombRadius());
+            gameCtx.save();
+            gameCtx.translate(state.aimPoint.x, state.aimPoint.y);
+            gameCtx.fillStyle = state.role === 'host' ? 'rgba(29, 78, 216, 0.12)' : 'rgba(220, 38, 38, 0.12)';
+            gameCtx.beginPath();
+            gameCtx.arc(0, 0, r, 0, Math.PI * 2);
+            gameCtx.fill();
+            gameCtx.strokeStyle = ink;
+            gameCtx.lineWidth = 2;
+            gameCtx.setLineDash([6, 4]);
+            gameCtx.stroke();
+            gameCtx.setLineDash([]);
+            gameCtx.beginPath();
+            gameCtx.moveTo(-10, 0); gameCtx.lineTo(10, 0);
+            gameCtx.moveTo(0, -10); gameCtx.lineTo(0, 10);
+            gameCtx.stroke();
+            gameCtx.restore();
+          }
+        }
+
+        if (state.anim) {
+          const { x, y, radius, isHit, progress } = state.anim;
+          gameCtx.save();
+          gameCtx.translate(x, y);
+          gameCtx.globalAlpha = Math.max(0, 1 - progress);
+          gameCtx.fillStyle = isHit ? '#fca5a5' : '#fde68a';
+          gameCtx.strokeStyle = '#1f2937';
+          gameCtx.lineWidth = 2;
+          gameCtx.beginPath();
+          gameCtx.arc(0, 0, radius * (0.4 + progress * 0.8), 0, Math.PI * 2);
+          gameCtx.fill();
+          gameCtx.stroke();
+          gameCtx.restore();
+        }
+      }
+
+      function renderDareInputs() {
+        const show = state.config.dares && state.phase === 'setup';
+        $('dareSetupPanel').classList.toggle('hidden', !show);
+        if (!show) return;
+        const container = $('dareInputsContainer');
+        container.innerHTML = '';
+        for (let i = 1; i <= state.config.soldierCount; i++) {
+          const row = document.createElement('div');
+          row.className = 'dare-input-row';
+          const lbl = document.createElement('span');
+          lbl.className = 'dare-input-label';
+          lbl.textContent = `Soldado ${i}:`;
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'dare-input';
+          inp.maxLength = 42;
+          inp.placeholder = 'Prenda o premio...';
+          inp.disabled = state.myReady;
+          inp.value = state.draftDares[i] || '';
+          inp.addEventListener('input', (e) => {
+            state.draftDares[i] = e.target.value;
+            const u = state.mySoldiers.find(s => s.index === i);
+            if (u) u.dare = e.target.value;
+            saveSession();
+          });
+          row.appendChild(lbl);
+          row.appendChild(inp);
+          container.appendChild(row);
+        }
+      }
+
+      function renderWeaponBar() {
+        const show = state.config.arsenal && state.phase === 'battle';
+        const bar = $('weaponBar');
+        bar.classList.toggle('hidden', !show);
+        if (!show) return;
+
+        const defs = [
+          { id: 'grenade', name: 'Granada', uses: 'Inf.' },
+          { id: 'ink', name: 'Tinta', uses: state.weapons.ink },
+          { id: 'airplane', name: 'Avión', uses: state.weapons.airplane },
+          { id: 'staples', name: 'Grapas', uses: state.weapons.staples },
+          { id: 'radar', name: 'Regla', uses: state.weapons.radar }
+        ];
+
+        bar.innerHTML = '';
+        defs.forEach(w => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const activeCls = state.selectedWeapon === w.id ? (state.role === 'host' ? 'active-host' : 'active-guest') : '';
+          btn.className = `weapon-btn ${activeCls}`;
+          btn.disabled = !state.isMyTurn || w.uses === 0;
+          btn.innerHTML = `<span>${w.name}</span><span class="weapon-uses">${w.uses === 'Inf.' ? 'Ilimitada' : `Queda: ${w.uses}`}</span>`;
+          btn.addEventListener('click', () => {
+            soundFX.tap();
+            state.selectedWeapon = w.id;
+            state.aimPoint = null;
+            state.airplaneDraft = null;
+            saveSession();
+            updateGameHUD();
+            renderCanvas();
+          });
+          bar.appendChild(btn);
+        });
+      }
+
+      function updateGameHUD() {
+        const badge = $('turnBadge');
+        const enemyRole = state.role === 'host' ? 'guest' : 'host';
+
+        if (state.phase === 'setup') {
+          badge.className = `turn-badge ${state.role}`;
+          $('turnBadgeText').textContent = state.myReady ? `Esperando a ${state.opponentName}...` : 'Esconde tus soldados';
+          $('remainingPill').textContent = `${state.mySoldiers.length}/${state.config.soldierCount}`;
+          $('boardTabs').classList.add('hidden');
+          $('setupControls').classList.remove('hidden');
+          $('battleControls').classList.add('hidden');
+          $('daresCounterBadge').classList.add('hidden');
+
+          $('statusInstruction').textContent = state.myReady
+            ? `Esperando a que ${state.opponentName} termine...`
+            : `Toca la hoja para ubicar ${state.config.soldierCount} soldado(s)`;
+
+          const readyBtn = $('readySetupBtn');
+          readyBtn.className = `sketch-btn ${state.role}`;
+          readyBtn.disabled = state.myReady || state.mySoldiers.length < state.config.soldierCount;
+          readyBtn.textContent = state.myReady ? 'Esperando rival...' : 'Listo';
+          $('clearSoldiersBtn').disabled = state.myReady;
+          $('randomSoldiersBtn').disabled = state.myReady;
+          renderDareInputs();
+          requestAnimationFrame(() => { fitCanvas(gameCanvas, $('canvasFrame')); renderCanvas(); });
+          return;
+        }
+
+        $('dareSetupPanel').classList.add('hidden');
+        $('setupControls').classList.add('hidden');
+        $('battleControls').classList.remove('hidden');
+        $('boardTabs').classList.remove('hidden');
+
+        $('tabAttackBtn').classList.toggle('active', state.activeTab === 'attack');
+        $('tabOwnBtn').classList.toggle('active', state.activeTab === 'own');
+
+        const turnRole = state.isMyTurn ? state.role : enemyRole;
+        badge.className = `turn-badge ${turnRole}`;
+        $('turnBadgeText').textContent = state.isMyTurn ? 'Tu turno' : `Turno de ${state.opponentName}`;
+
+        const enemyLeft = state.config.soldierCount - state.enemyRevealedSoldiers.length;
+        $('remainingPill').textContent = `Rival: ${enemyLeft}`;
+
+        const daresBadge = $('daresCounterBadge');
+        daresBadge.classList.toggle('hidden', !state.config.dares);
+        daresBadge.textContent = `Prendas: ${state.revealedDares.length}`;
+
+        renderWeaponBar();
+
+        const fireBtn = $('fireBtn');
+        fireBtn.className = `sketch-btn ${state.role}`;
+
+        if (!state.isMyTurn) {
+          fireBtn.disabled = true;
+          fireBtn.textContent = `Esperando a ${state.opponentName}...`;
+          $('statusInstruction').textContent = `${state.opponentName} está apuntando...`;
+        } else if (state.activeTab === 'own') {
+          fireBtn.disabled = true;
+          fireBtn.textContent = 'Cambia a "Atacar" para disparar';
+          $('statusInstruction').textContent = 'Viendo tu hoja actual';
+        } else if (state.selectedWeapon === 'radar') {
+          fireBtn.disabled = false;
+          fireBtn.textContent = 'Escanear Cuadrantes';
+          $('statusInstruction').textContent = 'Escanea en qué cuadrantes hay soldados vivos';
+        } else if (state.selectedWeapon === 'airplane') {
+          fireBtn.disabled = !state.airplaneDraft;
+          fireBtn.textContent = state.config.foldMode ? 'Doblar y Calcar Avión' : 'Lanzar Avión';
+          $('statusInstruction').textContent = 'Arrastra una línea sobre la hoja para trazar el vuelo';
+        } else {
+          fireBtn.disabled = !state.aimPoint;
+          fireBtn.textContent = state.config.foldMode ? 'Doblar y Calcar' : 'Lanzar';
+          $('statusInstruction').textContent = state.config.foldMode
+            ? 'Marca en tu hoja y toca Doblar y Calcar'
+            : `Toca o arrastra en la hoja de ${state.opponentName}`;
+        }
+      }
+
+      let dragging = false;
+
+      function getCanvasCoords(e) {
+        const rect = gameCanvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * LOGICAL_W,
+          y: ((e.clientY - rect.top) / rect.height) * LOGICAL_H
+        };
+      }
+
+      gameCanvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (state.chatOpen) setChatOpen(false);
+        const pt = getCanvasCoords(e);
+
+        if (state.phase === 'setup' && !state.myReady) {
+          const existingIdx = state.mySoldiers.findIndex(s => Math.hypot(s.x - pt.x, s.y - pt.y) <= SOLDIER_RADIUS + 10);
+          if (existingIdx !== -1) {
+            state.mySoldiers.splice(existingIdx, 1);
+            soundFX.tap();
+            saveSession();
+            updateGameHUD();
+            renderCanvas();
+            return;
+          }
+          if (state.mySoldiers.length >= state.config.soldierCount) return;
+          const clamped = clampPoint(pt.x, pt.y, 20);
+          if (state.mySoldiers.some(s => Math.hypot(s.x - clamped.x, s.y - clamped.y) < MIN_GAP)) {
+            showToast('Separa un poco más a tus soldados', '', 1500);
+            return;
+          }
+          const used = new Set(state.mySoldiers.map(s => s.index));
+          let idx = 1;
+          while (used.has(idx)) idx++;
+          state.mySoldiers.push({
+            id: `${state.role}_${idx}_${Date.now()}`,
+            index: idx,
+            x: clamped.x,
+            y: clamped.y,
+            eliminated: false,
+            dare: state.draftDares[idx] || ''
+          });
+          soundFX.scratch();
+          saveSession();
+          updateGameHUD();
+          renderCanvas();
+          return;
+        }
+
+        if (state.phase !== 'battle' || !state.isMyTurn || state.activeTab !== 'attack' || state.selectedWeapon === 'radar') return;
+
+        const clamped = clampPoint(pt.x, pt.y, 12);
+        dragging = true;
+        gameCanvas.setPointerCapture(e.pointerId);
+
+        if (state.selectedWeapon === 'airplane') {
+          state.airplaneDraft = { x1: clamped.x, y1: clamped.y, x2: clamped.x + 28, y2: clamped.y };
+        } else {
+          state.aimPoint = clamped;
+        }
+        soundFX.tap();
+        updateGameHUD();
+        renderCanvas();
+      });
+
+      gameCanvas.addEventListener('pointermove', (e) => {
+        if (!dragging || state.phase !== 'battle' || !state.isMyTurn) return;
+        e.preventDefault();
+        const pt = getCanvasCoords(e);
+        const clamped = clampPoint(pt.x, pt.y, 12);
+        if (state.selectedWeapon === 'airplane' && state.airplaneDraft) {
+          state.airplaneDraft.x2 = clamped.x;
+          state.airplaneDraft.y2 = clamped.y;
+        } else {
+          state.aimPoint = clamped;
+        }
+        renderCanvas();
+      });
+
+      const stopDrag = () => { dragging = false; };
+      gameCanvas.addEventListener('pointerup', stopDrag);
+      gameCanvas.addEventListener('pointercancel', stopDrag);
+
+      document.querySelectorAll('.sound-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.soundEnabled = !state.soundEnabled;
+          document.querySelectorAll('.icon-sound-on').forEach(el => el.classList.toggle('hidden', !state.soundEnabled));
+          document.querySelectorAll('.icon-sound-off').forEach(el => el.classList.toggle('hidden', state.soundEnabled));
+          if (state.soundEnabled) soundFX.tap();
+        });
+      });
+
+      document.querySelectorAll('.chat-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          soundFX.tap();
+          setChatOpen(!state.chatOpen);
+        });
+      });
+
+      $('closeChatBtn').addEventListener('click', () => {
+        soundFX.tap();
+        setChatOpen(false);
+      });
+
+      $('sendChatBtn').addEventListener('click', () => {
+        const input = $('chatTextInput');
+        if (!input.value.trim()) return;
+        sendChatMessage(input.value);
+        input.value = '';
+      });
+
+      $('chatTextInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const input = $('chatTextInput');
+          if (!input.value.trim()) return;
+          sendChatMessage(input.value);
+          input.value = '';
+        }
+      });
+
+      $('createRoomBtn').addEventListener('click', () => { soundFX.tap(); createRoom(); });
+      $('joinRoomBtn').addEventListener('click', () => { soundFX.tap(); joinRoom(); });
+      $('leaveRoomBtn').addEventListener('click', () => { soundFX.tap(); resetToLobby('', true); });
+      $('gameExitBtn').addEventListener('click', () => {
+        soundFX.tap();
+        setChatOpen(false);
+        $('exitConfirmOverlay').classList.remove('hidden');
+      });
+      $('cancelExitBtn').addEventListener('click', () => {
+        soundFX.tap();
+        $('exitConfirmOverlay').classList.add('hidden');
+      });
+      $('confirmExitBtn').addEventListener('click', () => {
+        soundFX.tap();
+        resetToLobby('', true);
+      });
+
+      $('copyCodeBtn').addEventListener('click', () => {
+        soundFX.tap();
+        const code = state.roomCode;
+        const temp = document.createElement('textarea');
+        temp.value = code;
+        document.body.appendChild(temp);
+        temp.select();
+        try { document.execCommand('copy'); } catch (_) { }
+        document.body.removeChild(temp);
+        if (navigator.clipboard) navigator.clipboard.writeText(code).catch(() => { });
+        $('copyCodeBtn').textContent = 'Copiado';
+        setTimeout(() => { $('copyCodeBtn').textContent = 'Copiar'; }, 1500);
+      });
+
+      function pushConfigIfHost() {
+        if (state.role !== 'host') return;
+        saveSession();
+        sendMessage('config_sync', { config: state.config });
+        updateRoomLobbyUI();
+      }
+
+      $('soldierCountGroup').addEventListener('click', (e) => {
+        const btn = e.target.closest('.choice-btn');
+        if (!btn || state.role !== 'host') return;
+        soundFX.tap();
+        state.config.soldierCount = Number(btn.dataset.count);
+        pushConfigIfHost();
+      });
+
+      $('optFoldMode').addEventListener('change', (e) => { state.config.foldMode = e.target.checked; soundFX.tap(); pushConfigIfHost(); });
+      $('optArsenal').addEventListener('change', (e) => { state.config.arsenal = e.target.checked; soundFX.tap(); pushConfigIfHost(); });
+      $('optStreak').addEventListener('change', (e) => { state.config.streak = e.target.checked; soundFX.tap(); pushConfigIfHost(); });
+      $('optDares').addEventListener('change', (e) => { state.config.dares = e.target.checked; soundFX.tap(); pushConfigIfHost(); });
+
+      function handleBombRadiusInput(val) {
+        if (state.role !== 'host') return;
+        setBombRadius(val);
+        soundFX.tap();
+        pushConfigIfHost();
+      }
+
+      if ($('bombRadiusSlider')) {
+        $('bombRadiusSlider').addEventListener('input', (e) => handleBombRadiusInput(e.target.value));
+      }
+      if ($('bombRadiusInput')) {
+        $('bombRadiusInput').addEventListener('change', (e) => handleBombRadiusInput(e.target.value));
+      }
+      if ($('bombPresetSmall')) {
+        $('bombPresetSmall').addEventListener('click', () => handleBombRadiusInput(14));
+      }
+      if ($('bombPresetDefault')) {
+        $('bombPresetDefault').addEventListener('click', () => handleBombRadiusInput(18));
+      }
+      if ($('bombPresetClassic')) {
+        $('bombPresetClassic').addEventListener('click', () => handleBombRadiusInput(34));
+      }
+
+      if ($('paperTypeGroup')) {
+        $('paperTypeGroup').addEventListener('click', (e) => {
+          const btn = e.target.closest('.choice-btn');
+          if (!btn || state.role !== 'host') return;
+          soundFX.tap();
+          state.config.paperType = btn.dataset.paper || 'grid';
+          pushConfigIfHost();
+          renderCanvas();
+        });
+      }
+
+      $('startMatchBtn').addEventListener('click', () => {
+        if (state.role !== 'host' || !state.isConnected || !state.opponentOnline) return;
+        soundFX.tap();
+        sendMessage('start_match', { config: state.config });
+        resetRoundState();
+      });
+
+      $('clearSoldiersBtn').addEventListener('click', () => {
+        if (state.myReady) return;
+        soundFX.tap();
+        state.mySoldiers = [];
+        saveSession();
+        updateGameHUD();
+        renderCanvas();
+      });
+
+      $('randomSoldiersBtn').addEventListener('click', () => {
+        if (state.myReady) return;
+        const list = [];
+        for (let i = 1; i <= state.config.soldierCount; i++) {
+          for (let t = 0; t < 250; t++) {
+            const x = PLAY_BOUNDS.left + 24 + Math.random() * (PLAY_W - 48);
+            const y = PLAY_BOUNDS.top + 24 + Math.random() * (PLAY_H - 48);
+            if (!list.some(s => Math.hypot(s.x - x, s.y - y) < MIN_GAP)) {
+              list.push({ id: `${state.role}_${i}_${t}`, index: i, x, y, eliminated: false, dare: state.draftDares[i] || '' });
+              break;
+            }
+          }
+        }
+        state.mySoldiers = list;
+        soundFX.scratch();
+        saveSession();
+        updateGameHUD();
+        renderCanvas();
+      });
+
+      $('suggestDaresBtn').addEventListener('click', () => {
+        if (state.myReady) return;
+        const pool = [...SUGGESTED_DARES].sort(() => Math.random() - 0.5);
+        for (let i = 1; i <= state.config.soldierCount; i++) {
+          state.draftDares[i] = pool[i - 1];
+          const u = state.mySoldiers.find(s => s.index === i);
+          if (u) u.dare = pool[i - 1];
+        }
+        soundFX.tap();
+        saveSession();
+        renderDareInputs();
+      });
+
+      $('readySetupBtn').addEventListener('click', () => {
+        if (state.myReady || state.mySoldiers.length < state.config.soldierCount) return;
+        if (state.config.dares) {
+          state.mySoldiers.forEach(s => {
+            const txt = (state.draftDares[s.index] || s.dare || '').trim();
+            s.dare = txt || `Prenda del Soldado ${s.index}`;
+          });
+        }
+        state.myReady = true;
+        soundFX.tap();
+        saveSession();
+        sendMessage('setup_ready');
+        updateGameHUD();
+        if (state.myReady && state.opponentReady) {
+          beginBattlePhase();
+        }
+      });
+
+      $('tabAttackBtn').addEventListener('click', () => {
+        soundFX.tap();
+        state.activeTab = 'attack';
+        saveSession();
+        updateGameHUD();
+        renderCanvas();
+      });
+
+      $('tabOwnBtn').addEventListener('click', () => {
+        soundFX.tap();
+        state.activeTab = 'own';
+        saveSession();
+        updateGameHUD();
+        renderCanvas();
+      });
+
+      $('fireBtn').addEventListener('click', launchFire);
+
+      $('viewFinalBoardsBtn').addEventListener('click', () => {
+        soundFX.tap();
+        const isHost = state.role === 'host';
+        $('reviewLabelHost').textContent = `Hoja de ${isHost ? state.myName : state.opponentName}`;
+        $('reviewLabelGuest').textContent = `Hoja de ${isHost ? state.opponentName : state.myName}`;
+        $('reviewModal').classList.remove('hidden');
+
+        requestAnimationFrame(() => {
+          const wrap = $('reviewCanvasesWrap');
+          const cHost = $('reviewCanvasHost');
+          const cGuest = $('reviewCanvasGuest');
+          fitCanvas(cHost, wrap, 340, 320);
+          fitCanvas(cGuest, wrap, 340, 320);
+
+          const ctxH = cHost.getContext('2d');
+          const ctxG = cGuest.getContext('2d');
+
+          drawPaper(ctxH, false);
+          drawPaper(ctxG, false);
+
+          const hostSoldiers = isHost ? state.mySoldiers : (state.enemyFullBoard || state.enemyRevealedSoldiers);
+          const guestSoldiers = isHost ? (state.enemyFullBoard || state.enemyRevealedSoldiers) : state.mySoldiers;
+          const attacksOnHost = isHost ? state.incomingAttacks : state.myAttacks;
+          const attacksOnGuest = isHost ? state.myAttacks : state.incomingAttacks;
+
+          attacksOnHost.forEach(a => drawAttack(ctxH, a, 'guest'));
+          hostSoldiers.forEach(s => drawSoldier(ctxH, s, 'host', true));
+
+          attacksOnGuest.forEach(a => drawAttack(ctxG, a, 'host'));
+          guestSoldiers.forEach(s => drawSoldier(ctxG, s, 'guest', true));
+        });
+      });
+
+      $('closeReviewBtn').addEventListener('click', () => {
+        soundFX.tap();
+        $('reviewModal').classList.add('hidden');
+      });
+
+      // ==========================================
+      // STICKERS Y REACCIONES ESCOLARES
+      // ==========================================
+      function triggerStickerStamp(stickerId, senderName, senderRole) {
+        const info = STICKERS_DATA[stickerId] || { icon: '💮', text: '¡SALUDOS!' };
+        soundFX.stamp();
+        const stage = $('stampStage');
+        const stamp = $('inkStampGraphic');
+        if (!stage || !stamp) return;
+
+        $('stampIcon').textContent = info.icon;
+        $('stampText').textContent = info.text;
+        $('stampAuthor').textContent = `De ${senderName || (senderRole === 'host' ? 'Anfitrión' : 'Invitado')}`;
+
+        stamp.className = `ink-stamp ${senderRole}-ink`;
+        stage.classList.remove('hidden');
+
+        if (state.stampTimer) clearTimeout(state.stampTimer);
+        state.stampTimer = setTimeout(() => {
+          stage.classList.add('hidden');
+        }, 2200);
+      }
+
+      $('gameReactionBtn')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        soundFX.tap();
+        $('reactionPopover')?.classList.toggle('hidden');
+      });
+
+      $('reactionPopover')?.addEventListener('click', (e) => {
+        const chip = e.target.closest('.stamp-chip');
+        if (!chip) return;
+        const stampId = chip.dataset.stamp;
+        $('reactionPopover').classList.add('hidden');
+
+        triggerStickerStamp(stampId, state.myName, state.role);
+        sendMessage('sticker_reaction', {
+          stickerId: stampId,
+          sender: state.myName,
+          role: state.role
+        });
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#reactionPopover') && !e.target.closest('#gameReactionBtn')) {
+          $('reactionPopover')?.classList.add('hidden');
+        }
+      });
+
+      // ==========================================
+      // EXPORTAR HOJA COMO FOTO (PNG)
+      // ==========================================
+      function exportNotebookAsPhoto() {
+        soundFX.tap();
+        const exportCanvas = document.createElement('canvas');
+        const W = 880;
+        const H = 640;
+        exportCanvas.width = W;
+        exportCanvas.height = H;
+        const ctx = exportCanvas.getContext('2d');
+
+        // Fondo de escritorio escolar
+        ctx.fillStyle = '#e8dccb';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.strokeStyle = 'rgba(180, 160, 140, 0.25)';
+        ctx.lineWidth = 2;
+        for (let y = 30; y < H; y += 45) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.bezierCurveTo(W * 0.3, y + 10, W * 0.7, y - 8, W, y + 5);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#1e293b';
+        ctx.font = '800 24px "Caveat", "Comic Sans MS", cursive, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Batalla en el Cuaderno — Hojas Finales de la Partida', W / 2, 38);
+
+        const isHost = state.role === 'host';
+        const hostName = isHost ? state.myName : state.opponentName;
+        const guestName = isHost ? state.opponentName : state.myName;
+        ctx.font = '700 13px "Nunito", sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.fillText(`${hostName} (Azul) vs ${guestName} (Rojo) • Ronda ${state.roundNumber} • ${new Date().toLocaleDateString()}`, W / 2, 60);
+
+        const pageW = 370;
+        const pageH = 500;
+        const pageY = 85;
+        const leftPageX = 55;
+        const rightPageX = 455;
+
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.18)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetX = 4;
+        ctx.shadowOffsetY = 6;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(leftPageX, pageY, pageW, pageH);
+        ctx.fillRect(rightPageX, pageY, pageW, pageH);
+
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+
+        function renderPageTo(targetCtx, x, y, pW, pH, playerRole, playerName) {
+          targetCtx.save();
+          targetCtx.translate(x, y);
+          const scale = pW / LOGICAL_W;
+          targetCtx.scale(scale, scale);
+
+          drawPaper(targetCtx, false);
+
+          const isPlayerHost = playerRole === 'host';
+          const soldiers = isPlayerHost
+            ? (isHost ? state.mySoldiers : (state.enemyFullBoard || state.enemyRevealedSoldiers))
+            : (isHost ? (state.enemyFullBoard || state.enemyRevealedSoldiers) : state.mySoldiers);
+          const attacks = isPlayerHost
+            ? (isHost ? state.incomingAttacks : state.myAttacks)
+            : (isHost ? state.myAttacks : state.incomingAttacks);
+
+          attacks.forEach(a => drawAttack(targetCtx, a, isPlayerHost ? 'guest' : 'host'));
+          soldiers.forEach(s => drawSoldier(targetCtx, s, playerRole, true));
+
+          targetCtx.fillStyle = isPlayerHost ? '#1d4ed8' : '#dc2626';
+          targetCtx.font = '800 15px "Caveat", cursive, sans-serif';
+          targetCtx.textAlign = 'left';
+          targetCtx.fillText(`Hoja de ${playerName}`, 45, 18);
+
+          targetCtx.restore();
+        }
+
+        renderPageTo(ctx, leftPageX, pageY, pageW, pageH, 'host', hostName);
+        renderPageTo(ctx, rightPageX, pageY, pageW, pageH, 'guest', guestName);
+
+        const spiralX = W / 2;
+        ctx.lineWidth = 3.5;
+        for (let ringY = pageY + 20; ringY < pageY + pageH - 10; ringY += 24) {
+          ctx.strokeStyle = '#475569';
+          ctx.beginPath();
+          ctx.arc(spiralX, ringY, 12, -Math.PI * 0.4, Math.PI * 0.4);
+          ctx.stroke();
+
+          ctx.fillStyle = '#1e293b';
+          ctx.beginPath();
+          ctx.arc(leftPageX + pageW - 6, ringY, 3, 0, Math.PI * 2);
+          ctx.arc(rightPageX + 6, ringY, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const winnerName = state.victoryWon
+          ? (isHost ? hostName : guestName)
+          : (state.victoryWon === false ? (isHost ? guestName : hostName) : null);
+
+        if (winnerName) {
+          ctx.save();
+          ctx.translate(W / 2, H - 30);
+          ctx.rotate(-0.04);
+          ctx.fillStyle = '#dc2626';
+          ctx.strokeStyle = '#dc2626';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(-130, -16, 260, 32);
+          ctx.font = '800 16px "Caveat", cursive, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`🏆 ¡VICTORIA DE ${winnerName.toUpperCase()}!`, 0, 0);
+          ctx.restore();
+        }
+
+        const link = document.createElement('a');
+        link.download = `batalla-cuaderno-${Date.now()}.png`;
+        link.href = exportCanvas.toDataURL('image/png');
+        link.click();
+        showToast('📸 Foto del cuaderno guardada', 'hit', 2500);
+      }
+
+      $('exportPhotoBtn')?.addEventListener('click', exportNotebookAsPhoto);
+      $('exportReviewPhotoBtn')?.addEventListener('click', exportNotebookAsPhoto);
+
+      // ==========================================
+      // REPRODUCTOR DE REPLAY
+      // ==========================================
+      const replayState = {
+        active: false,
+        step: 0,
+        playing: false,
+        timer: null
+      };
+
+      function openReplayModal() {
+        soundFX.tap();
+        $('reviewModal')?.classList.add('hidden');
+        $('victoryOverlay')?.classList.add('hidden');
+        $('replayModal')?.classList.remove('hidden');
+
+        replayState.active = true;
+        const total = state.matchTimeline?.length || 0;
+        replayState.step = total > 0 ? 1 : 0;
+        replayState.playing = false;
+        $('replayPlayPauseBtn').textContent = '▶️ Auto';
+
+        requestAnimationFrame(() => {
+          const wrap = $('replayCanvasesWrap');
+          fitCanvas($('replayCanvasHost'), wrap, 340, 300);
+          fitCanvas($('replayCanvasGuest'), wrap, 340, 300);
+          renderReplayStep(replayState.step);
+        });
+      }
+
+      function closeReplayModal() {
+        soundFX.tap();
+        if (replayState.timer) clearInterval(replayState.timer);
+        replayState.active = false;
+        replayState.playing = false;
+        $('replayModal')?.classList.add('hidden');
+        if (state.phase === 'victory') {
+          $('victoryOverlay')?.classList.remove('hidden');
+        }
+      }
+
+      function renderReplayStep(stepIndex) {
+        const total = state.matchTimeline?.length || 0;
+        stepIndex = Math.max(0, Math.min(total, stepIndex));
+        replayState.step = stepIndex;
+
+        const isHost = state.role === 'host';
+        const hostName = isHost ? state.myName : state.opponentName;
+        const guestName = isHost ? state.opponentName : state.myName;
+
+        $('replayLabelHost').textContent = `Hoja de ${hostName}`;
+        $('replayLabelGuest').textContent = `Hoja de ${guestName}`;
+
+        $('replayTurnInfo').textContent = `Jugada ${stepIndex} de ${total}`;
+        if (stepIndex === 0) {
+          $('replayActionDesc').textContent = 'Inicio: soldados ubicados en la hoja';
+        } else {
+          const shot = state.matchTimeline[stepIndex - 1];
+          const wName = shot.weapon === 'airplane' ? 'Avión' : (shot.weapon === 'staples' ? 'Grapas' : (shot.weapon === 'ink' ? 'Tinta' : 'Bomba'));
+          const targetName = shot.attackerRole === 'host' ? guestName : hostName;
+          $('replayActionDesc').innerHTML = `<strong>${shot.attackerName}</strong> lanzó ${wName} en la hoja de <strong>${targetName}</strong>: <span style="color:${shot.hits > 0 ? '#dc2626' : '#4b5563'}; font-weight:800;">${shot.hits > 0 ? '💥 ¡IMPACTO!' : (shot.clueLabel ? '🔥 ' + shot.clueLabel : '❌ Falló')}</span>`;
+        }
+
+        $('replayFirstBtn').disabled = stepIndex <= 0;
+        $('replayPrevBtn').disabled = stepIndex <= 0;
+        $('replayNextBtn').disabled = stepIndex >= total;
+        $('replayLastBtn').disabled = stepIndex >= total;
+
+        const cH = $('replayCanvasHost');
+        const cG = $('replayCanvasGuest');
+        const ctxH = cH.getContext('2d');
+        const ctxG = cG.getContext('2d');
+
+        drawPaper(ctxH, false);
+        drawPaper(ctxG, false);
+
+        const hostSoldiers = JSON.parse(JSON.stringify(isHost ? state.mySoldiers : (state.enemyFullBoard || state.enemyRevealedSoldiers || [])));
+        const guestSoldiers = JSON.parse(JSON.stringify(isHost ? (state.enemyFullBoard || state.enemyRevealedSoldiers || []) : state.mySoldiers));
+
+        hostSoldiers.forEach(s => s.eliminated = false);
+        guestSoldiers.forEach(s => s.eliminated = false);
+
+        for (let i = 0; i < stepIndex; i++) {
+          const shot = state.matchTimeline[i];
+          if (shot.weapon === 'radar') continue;
+          const isShooterHost = shot.attackerRole === 'host';
+          const targetCtx = isShooterHost ? ctxG : ctxH;
+          const targetSoldiers = isShooterHost ? guestSoldiers : hostSoldiers;
+
+          drawAttack(targetCtx, shot, shot.attackerRole);
+          if (shot.destroyedUnits && shot.destroyedUnits.length > 0) {
+            shot.destroyedUnits.forEach(d => {
+              const found = targetSoldiers.find(s => s.id === d.id || s.index === d.index);
+              if (found) found.eliminated = true;
+            });
+          }
+        }
+
+        hostSoldiers.forEach(s => drawSoldier(ctxH, s, 'host', true));
+        guestSoldiers.forEach(s => drawSoldier(ctxG, s, 'guest', true));
+
+        // Resaltar visiblemente dónde cayó el disparo de esta jugada
+        if (stepIndex > 0) {
+          const curShot = state.matchTimeline[stepIndex - 1];
+          const isShooterHost = curShot.attackerRole === 'host';
+          const targetCtx = isShooterHost ? ctxG : ctxH;
+          const targetCanvas = isShooterHost ? cG : cH;
+          const atX = typeof curShot.x === 'number' ? curShot.x : (curShot.target ? Number(curShot.target.x) : 0);
+          const atY = typeof curShot.y === 'number' ? curShot.y : (curShot.target ? Number(curShot.target.y) : 0);
+          const rad = curShot.radius || (curShot.weapon === 'ink' ? INK_BLAST : getBombRadius());
+
+          $('replayLabelHost').classList.toggle('active-target', !isShooterHost);
+          $('replayLabelGuest').classList.toggle('active-target', isShooterHost);
+
+          targetCtx.save();
+          if (curShot.weapon === 'airplane') {
+            const s = curShot.start || (curShot.line ? curShot.line.start : null);
+            const e = curShot.end || (curShot.line ? curShot.line.end : null);
+            if (s && e) {
+              targetCtx.strokeStyle = curShot.hit ? '#dc2626' : '#d97706';
+              targetCtx.lineWidth = 3.5;
+              targetCtx.setLineDash([7, 4]);
+              targetCtx.beginPath();
+              targetCtx.moveTo(s.x, s.y);
+              targetCtx.lineTo(e.x, e.y);
+              targetCtx.stroke();
+
+              targetCtx.fillStyle = '#1e293b';
+              targetCtx.beginPath();
+              targetCtx.arc(s.x, s.y, 4.5, 0, Math.PI * 2);
+              targetCtx.arc(e.x, e.y, 4.5, 0, Math.PI * 2);
+              targetCtx.fill();
+            }
+          } else {
+            targetCtx.translate(atX, atY);
+
+            // Anillo brillante que marca el radio de impacto de la bomba
+            targetCtx.strokeStyle = curShot.hit ? '#dc2626' : '#d97706';
+            targetCtx.lineWidth = 2.8;
+            targetCtx.setLineDash([5, 3]);
+            targetCtx.beginPath();
+            targetCtx.arc(0, 0, rad, 0, Math.PI * 2);
+            targetCtx.stroke();
+            targetCtx.setLineDash([]);
+
+            // Mirilla de precisión (+) en el centro de impacto
+            targetCtx.strokeStyle = curShot.hit ? '#b91c1c' : '#b45309';
+            targetCtx.lineWidth = 2.4;
+            targetCtx.beginPath();
+            targetCtx.moveTo(-11, 0); targetCtx.lineTo(11, 0);
+            targetCtx.moveTo(0, -11); targetCtx.lineTo(0, 11);
+            targetCtx.stroke();
+
+            // Punto central
+            targetCtx.fillStyle = curShot.hit ? '#dc2626' : '#b45309';
+            targetCtx.beginPath();
+            targetCtx.arc(0, 0, 4, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            // Etiqueta flotante con el número de tiro y resultado
+            targetCtx.fillStyle = curShot.hit ? '#dc2626' : '#1e293b';
+            targetCtx.font = '800 11.5px "Nunito", sans-serif';
+            targetCtx.textAlign = 'center';
+            targetCtx.textBaseline = 'bottom';
+            const badgeText = curShot.hit ? `💥 ¡IMPACTO! (Tiro #${stepIndex})` : `🎯 Tiro #${stepIndex}`;
+            targetCtx.fillText(badgeText, 0, -rad - 4);
+          }
+          targetCtx.restore();
+
+          if (replayState.playing) {
+            targetCanvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        } else {
+          $('replayLabelHost').classList.remove('active-target');
+          $('replayLabelGuest').classList.remove('active-target');
+        }
+      }
+
+      function toggleReplayPlay() {
+        soundFX.tap();
+        if (replayState.playing) {
+          clearInterval(replayState.timer);
+          replayState.playing = false;
+          $('replayPlayPauseBtn').textContent = '▶️ Auto';
+        } else {
+          const total = state.matchTimeline?.length || 0;
+          if (replayState.step >= total) replayState.step = 0;
+          replayState.playing = true;
+          $('replayPlayPauseBtn').textContent = '⏸️ Pausa';
+          replayState.timer = setInterval(() => {
+            if (replayState.step < total) {
+              renderReplayStep(replayState.step + 1);
+              soundFX.boom();
+            } else {
+              clearInterval(replayState.timer);
+              replayState.playing = false;
+              $('replayPlayPauseBtn').textContent = '▶️ Auto';
+            }
+          }, 1100);
+        }
+      }
+
+      $('replayMatchBtn')?.addEventListener('click', openReplayModal);
+      $('openReplayFromReviewBtn')?.addEventListener('click', openReplayModal);
+      $('closeReplayBtn')?.addEventListener('click', closeReplayModal);
+
+      $('replayFirstBtn')?.addEventListener('click', () => { soundFX.tap(); renderReplayStep(0); });
+      $('replayPrevBtn')?.addEventListener('click', () => { soundFX.tap(); renderReplayStep(replayState.step - 1); });
+      $('replayNextBtn')?.addEventListener('click', () => { soundFX.tap(); renderReplayStep(replayState.step + 1); });
+      $('replayLastBtn')?.addEventListener('click', () => { soundFX.tap(); renderReplayStep(state.matchTimeline?.length || 0); });
+      $('replayPlayPauseBtn')?.addEventListener('click', toggleReplayPlay);
+
+      $('rematchBtn').addEventListener('click', () => {
+        soundFX.tap();
+        state.rematchSent = true;
+        saveSession();
+        sendMessage('rematch_request');
+        if (state.opponentRematch) {
+          resetRoundState(true);
+        } else {
+          $('rematchBtn').disabled = true;
+          $('rematchBtn').textContent = 'Esperando rival...';
+        }
+      });
+
+      $('backLobbyBtn').addEventListener('click', () => {
+        soundFX.tap();
+        resetToLobby('', true);
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        if (!state.roomCode || !state.role) return;
+        if (!mqttClient || !mqttClient.connected) {
+          connectMqttRoom(state.roomCode, () => {
+            sendRejoin();
+          });
+        } else {
+          sendRejoin();
+        }
+        updateConnectionIndicators();
+      });
+
+      window.addEventListener('resize', () => {
+        if ($('gameView').classList.contains('active')) {
+          fitCanvas(gameCanvas, $('canvasFrame'));
+          renderCanvas();
+        }
+      });
+
+      function restoreSessionIfAvailable() {
+        const saved = loadSession();
+        if (!saved) return;
+
+        isRestoringSession = true;
+        state.role = saved.role;
+        state.roomCode = saved.roomCode;
+        state.playerToken = saved.playerToken;
+        state.opponentToken = saved.opponentToken || null;
+        state.myName = saved.myName || 'Jugador';
+        state.opponentName = saved.opponentName || 'Rival';
+        state.config = { ...state.config, ...(saved.config || {}) };
+        state.phase = saved.phase || 'lobby';
+        state.activeTab = saved.activeTab || 'attack';
+        state.isMyTurn = Boolean(saved.isMyTurn);
+        state.myReady = Boolean(saved.myReady);
+        state.opponentReady = Boolean(saved.opponentReady);
+        state.rematchSent = Boolean(saved.rematchSent);
+        state.opponentRematch = Boolean(saved.opponentRematch);
+        state.mySoldiers = Array.isArray(saved.mySoldiers) ? saved.mySoldiers : [];
+        state.draftDares = saved.draftDares || {};
+        state.enemyRevealedSoldiers = Array.isArray(saved.enemyRevealedSoldiers) ? saved.enemyRevealedSoldiers : [];
+        state.enemyFullBoard = Array.isArray(saved.enemyFullBoard) ? saved.enemyFullBoard : null;
+        state.myAttacks = Array.isArray(saved.myAttacks) ? saved.myAttacks : [];
+        state.incomingAttacks = Array.isArray(saved.incomingAttacks) ? saved.incomingAttacks : [];
+        state.matchTimeline = Array.isArray(saved.matchTimeline) ? saved.matchTimeline : [];
+        state.weapons = saved.weapons || { ink: 1, airplane: 1, staples: 1, radar: 1 };
+        state.selectedWeapon = saved.selectedWeapon || 'grenade';
+        state.radarQuadrants = Array.isArray(saved.radarQuadrants) ? saved.radarQuadrants : null;
+        state.revealedDares = Array.isArray(saved.revealedDares) ? saved.revealedDares : [];
+        state.myStats = saved.myStats || { shots: 0, hits: 0 };
+        state.victoryWon = typeof saved.victoryWon === 'boolean' ? saved.victoryWon : null;
+        state.scores = (saved.scores && typeof saved.scores.host === 'number') ? saved.scores : { host: 0, guest: 0 };
+        state.roundNumber = typeof saved.roundNumber === 'number' ? saved.roundNumber : 1;
+        state.scoreAwardedForRound = Boolean(saved.scoreAwardedForRound);
+        state.chatMessages = Array.isArray(saved.chatMessages) ? saved.chatMessages.slice(-MAX_CHAT_HISTORY) : [];
+        state.isConnected = Boolean(state.opponentToken || state.phase !== 'lobby');
+        state.opponentOnline = false;
+
+        $('playerNameInput').value = state.myName;
+        $('roomCodeDisplay').textContent = state.roomCode;
+
+        if (state.phase === 'lobby') {
+          $('lobbyActionsCard').classList.add('hidden');
+          $('roomPanel').classList.remove('hidden');
+          $('roomConfigCard').classList.remove('hidden');
+          updateRoomLobbyUI();
+          showView('lobbyView');
+        } else {
+          showView('gameView');
+          updateScoreboardUI();
+          updateGameHUD();
+          if (state.phase === 'victory') {
+            showVictoryScreen(Boolean(state.victoryWon), true);
+          }
+        }
+
+        updateConnectionIndicators();
+
+        connectMqttRoom(state.roomCode, () => {
+          sendRejoin();
+        });
+      }
+
+      renderQuickChips();
+      restoreSessionIfAvailable();
+    })();
+  </script>
+</body>
+
+</html>
